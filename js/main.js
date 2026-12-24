@@ -450,3 +450,43 @@ loadMeta().then(()=>show("menu")).catch(err=>{
   recordError("loadMeta: "+err.message);
   show("menu");
 });
+
+
+// ===== startGame (added v1.1.7 fix — hoisted function) =====
+async function startGame(id){
+  const maps=await listMaps();
+  const m=maps.find(x=>x.id===id);
+  if(!m)return;
+  currentMapId=id;
+  if(typeof setLastMapId==="function") await setLastMapId(id);
+  show("game");
+  const canvas=document.getElementById("game-canvas");
+  const saved=await getPos(id);
+  const start=m.start;
+  const specs=getCarStats(currentCar,upgrades[currentCar]||{});
+  const opts={
+    gfx:m.gfx,
+    envMode:m.env,
+    brightness:m.brightness,
+    originLat:start[0],
+    originLng:start[1],
+    specs,
+    saveCb:(pos)=>savePos(id,pos),
+    timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,
+    viewMode:typeof currentViewMode!=="undefined"?currentViewMode:0,
+    onCoin:window.__updateCoins,
+    onNitro:window.__updateNitro
+  };
+  if(saved){
+    opts.startX=saved.x;
+    opts.startZ=saved.z;
+    opts.startHeading=saved.heading||0;
+  }
+  engine.initEngine(canvas,opts);
+  engine.setDriving(true);
+  if(typeof setupDriveControls==="function") setupDriveControls();
+  if(typeof initMinimap==="function") initMinimap();
+  setTimeout(()=>{try{engine.resize();}catch(_){}},80);
+  setTimeout(()=>{try{engine.resize();}catch(_){}},300);
+  if(!document.fullscreenElement && typeof requestFSAndRotate==="function") requestFSAndRotate();
+}
