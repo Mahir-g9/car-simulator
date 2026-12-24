@@ -4,6 +4,7 @@ import {EffectComposer} from "three/addons/postprocessing/EffectComposer.js";
 import {RenderPass} from "three/addons/postprocessing/RenderPass.js";
 import {UnrealBloomPass} from "three/addons/postprocessing/UnrealBloomPass.js";
 import {createTerrain} from "./terrain.js";
+import {CAR_CATALOG} from "./cars.js";
 import {createTraffic} from "./traffic.js";
 
 let renderer,scene,camera,carRig,terrain,traffic,sun,hemi,composer,pmrem,envTex,bloom;
@@ -17,7 +18,7 @@ let carSpecs={topSpeed:42,accel:28,grip:7.5,driftGrip:2.4,turnRate:2.15,driftTur
 let nitro=1.0,viewMode=0,timeOfDay=0.5,envMode="jungle",onCoin=null,onNitro=null,coinCount=0;
 
 export function initEngine(canvas,opts){
-  gfx=opts.gfx;brightness=opts.brightness||1;saveCb=opts.saveCb||null;
+  gfx=opts.gfx;brightness=opts.brightness||1;saveCb=opts.saveCb||null;carId=opts.carId||"default";
   onCoin=opts.onCoin||null;onNitro=opts.onNitro||null;
   viewMode=opts.viewMode||0;
   timeOfDay=opts.timeOfDay!==undefined?opts.timeOfDay:0.5;
@@ -40,8 +41,14 @@ export function initEngine(canvas,opts){
   carRig=new THREE.Group();carRig.add(camera);scene.add(carRig);
 
   // Subtle dashboard edge (much smaller and lower so it doesn't block view)
-  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.4,.08,0.9),new THREE.MeshStandardMaterial({color:0x1e293b,metalness:.6,roughness:.3}));
-  hood.position.set(0,-0.75,-1.6);carRig.add(hood);
+  // Dashboard/hood — colored with the car's garage color
+  const carDef = CAR_CATALOG[carId] || CAR_CATALOG.default;
+  const bodyColor = carDef.color || 0x22c55e;
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.08,0.7),new THREE.MeshStandardMaterial({color:bodyColor,metalness:.7,roughness:.25}));
+  hood.position.set(0,-0.78,-1.7);carRig.add(hood);
+  // Subtle dashboard strip below
+  const dash=new THREE.Mesh(new THREE.BoxGeometry(1.3,0.15,0.05),new THREE.MeshStandardMaterial({color:0x0e1416,metalness:.4,roughness:.6}));
+  dash.position.set(0,-0.68,-1.85);carRig.add(dash);
 
   if(gfx==="veryhigh"||gfx==="high"){
     pmrem=new THREE.PMREMGenerator(renderer);

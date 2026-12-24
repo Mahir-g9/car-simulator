@@ -434,7 +434,7 @@ function drawMinimap(){
   minimapCtx.restore();
   minimapCtx.save();
   minimapCtx.translate(cx,cy);
-  minimapCtx.rotate(-minimapLast.heading);
+  minimapCtx.rotate(minimapLast.heading);
   minimapCtx.fillStyle="#f97316";
   minimapCtx.beginPath();minimapCtx.moveTo(0,-10);minimapCtx.lineTo(6,8);minimapCtx.lineTo(0,4);minimapCtx.lineTo(-6,8);minimapCtx.closePath();minimapCtx.fill();
   minimapCtx.restore();
@@ -454,7 +454,7 @@ async function startGame(id){
   const saved=await getPos(id);
   const start=m.start;
   const specs=getCarStats(currentCar,upgrades[currentCar]||{});
-  const opts={gfx:m.gfx,envMode:m.env,brightness:m.brightness,originLat:start[0],originLng:start[1],specs,saveCb:(pos)=>savePos(id,pos),timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,viewMode:currentViewMode,onCoin:window.__updateCoins,onNitro:window.__updateNitro};
+  const opts={gfx:m.gfx,envMode:m.env,brightness:m.brightness,originLat:start[0],originLng:start[1],specs,carId:currentCar,saveCb:(pos)=>savePos(id,pos),timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,viewMode:currentViewMode,onCoin:window.__updateCoins,onNitro:window.__updateNitro};
   if(saved){opts.startX=saved.x;opts.startZ=saved.z;opts.startHeading=saved.heading||0;}
   engine.initEngine(canvas,opts);
   engine.setDriving(true);
@@ -551,7 +551,7 @@ if(changeCarBtn){
         const maps=await listMaps();
         const m=maps.find(x=>x.id===currentMapId);
         if(m){
-          engine.initEngine(document.getElementById("game-canvas"),{gfx:m.gfx,envMode:m.env,brightness:m.brightness,originLat:m.start[0],originLng:m.start[1],specs,saveCb:(pos)=>savePos(currentMapId,pos),startX:st.x,startZ:st.z,startHeading:st.heading,viewMode:currentViewMode,timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,onCoin:window.__updateCoins,onNitro:window.__updateNitro});
+          engine.initEngine(document.getElementById("game-canvas"),{gfx:m.gfx,envMode:m.env,brightness:m.brightness,originLat:m.start[0],originLng:m.start[1],specs,carId:currentCar,saveCb:(pos)=>savePos(currentMapId,pos),startX:st.x,startZ:st.z,startHeading:st.heading,viewMode:currentViewMode,timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,onCoin:window.__updateCoins,onNitro:window.__updateNitro});
           engine.setDriving(true);
         }
       });
