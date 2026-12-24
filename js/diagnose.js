@@ -64,7 +64,7 @@ function openDiagnostics(){
     z-index:10001;padding:18px;overflow:auto;font-family:monospace;font-size:12px;
   `;
 
-  const expected = ["home-play-btn","home-exit-btn","resume-btn","pause-btn","leave-btn",
+  const expected = ["home-exit-btn","resume-btn","pause-btn","leave-btn",
     "save-play","view-btn","nitro-btn","change-car-btn","car-picker-close",
     "garage-upgrade-btn","upgrade-close","album-kebab","export-json","import-json"];
 
