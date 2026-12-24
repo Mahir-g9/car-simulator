@@ -1,6 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script id="sw-kill-switch">
+  // 1. Unregister any existing service workers
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => {
+      regs.forEach(r => r.unregister().catch(()=>{}));
+    }).catch(()=>{});
+    // Also attempt to clear all CacheStorage
+    if ("caches" in window) {
+      caches.keys().then(keys => keys.forEach(k => caches.delete(k))).catch(()=>{});
+    }
+  }
+  // 2. On first load, if not already freshly loaded, force-reload with timestamp
+  try {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("fresh") && !sessionStorage.getItem("__fresh_done")) {
+      sessionStorage.setItem("__fresh_done", "1");
+      q.set("fresh", Date.now());
+      location.replace(location.pathname + "?" + q.toString());
+    }
+  } catch(_){}
+</script>
+
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
 <title>Car Simulator — HTML Edition</title>

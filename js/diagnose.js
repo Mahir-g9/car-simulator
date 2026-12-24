@@ -93,6 +93,7 @@ function openDiagnostics(){
     <h3 style="color:#f97316;margin:16px 0 6px">Quick actions</h3>
     <button id="__diag-force" style="display:block;width:100%;padding:10px;margin:4px 0;background:#16a3a3;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Force-show each screen</button>
     <button id="__diag-reload" style="display:block;width:100%;padding:10px;margin:4px 0;background:#8b5cf6;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Hard reload (clear cache)</button>
+    <button id="__diag-fresh" style="display:block;width:100%;padding:10px;margin:4px 0;background:#facc15;color:#1a0f04;border:none;border-radius:8px;font-weight:700;cursor:pointer">⚡ Force fresh load (bypass HTML cache)</button>
     <div style="margin-top:10px;color:#94a8a6;font-size:11px">User agent: <br>${navigator.userAgent.slice(0,80)}</div>
   `;
 
@@ -133,6 +134,13 @@ function openDiagnostics(){
       s.classList.add("active");
     });
     panel.remove();
+  });
+  panel.querySelector("#__diag-fresh").addEventListener("click", () => {
+    // Clear SW + caches + navigate with random cache-bust
+    try { if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())); } catch(_){}
+    try { if ("caches" in window) caches.keys().then(keys=>keys.forEach(k=>caches.delete(k))); } catch(_){}
+    const url = location.pathname + "?fresh=" + Date.now();
+    location.replace(url);
   });
   panel.querySelector("#__diag-reload").addEventListener("click", () => {
     if("caches" in window){
