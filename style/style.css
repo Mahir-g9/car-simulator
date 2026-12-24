@@ -162,3 +162,112 @@ html[data-theme="light"] #wheel-triangle{ border-bottom-color:#dc2626; }
 html[data-theme="light"] #garage-car-name{ text-shadow:0 2px 8px rgba(255,255,255,.8); }
 html[data-theme="light"] .rotate-card{ background:#fff; }
 html[data-theme="light"] #__toast{ background:#fff; }
+
+/* ===== SCROLL FIX for menu/settings screens ===== */
+.screen {
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-y !important;
+}
+/* Inner elements allow native panning */
+.screen * {
+  touch-action: pan-y;
+}
+/* Restore touch-action:none only for interactive controls that need it */
+#map, #garage-canvas, #game-canvas,
+#steering-wheel, #pedals-zone, #wheel-zone,
+.garage-overlay-bottom, .map-box {
+  touch-action: none;
+}
+/* Leaflet needs its own touch handling inside map box */
+.map-box .leaflet-container {
+  touch-action: none;
+}
+
+/* Make New Map screen layout clean in landscape */
+#new-map-screen.active {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 10px 16px 90px;
+  gap: 8px;
+  overflow-y: auto;
+}
+#new-map-screen .scroll-inner {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  padding-bottom: 40px;
+}
+
+/* Compact landscape rows */
+@media (orientation: landscape) {
+  #new-map-screen h2 { font-size: 15px; margin: 0; }
+  #new-map-screen .row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    width: 100%;
+  }
+  #new-map-screen .row select,
+  #new-map-screen .row input[type=range] {
+    flex: 1;
+    max-width: 65%;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .map-box {
+    height: 26vh !important;
+    min-height: 110px !important;
+    width: 100% !important;
+  }
+}
+
+/* Sticky bottom action bar on New Map screen */
+#new-map-actions {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  z-index: 60;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+#new-map-actions button {
+  flex: 1;
+  max-width: 220px;
+  padding: 10px 14px;
+  font-size: 14px;
+  margin: 0;
+}
+#new-map-screen:not(.active) #new-map-actions {
+  display: none;
+}
+
+/* Scroll hint */
+.scroll-hint {
+  position: fixed;
+  bottom: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(14,20,22,.85);
+  color: var(--txt);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 50;
+}
+#new-map-screen:not(.active) .scroll-hint { display: none; }

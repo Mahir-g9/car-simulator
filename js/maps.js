@@ -11,7 +11,7 @@ export function initMap(container, mode, pickCallback){
   el.style.width = el.style.width || "100%";
   if (el.clientHeight < 50) el.style.height = "34vh";
 
-  map = L.map(el, { preferCanvas: true, zoomControl: true, attributionControl: true })
+  map = L.map(el, { preferCanvas: true, zoomControl: true, attributionControl: true, dragging: true, scrollWheelZoom: true })
            .setView([24.7471, 90.4203], 14);
 
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
