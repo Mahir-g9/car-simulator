@@ -113,6 +113,15 @@ function initThreeScene() {
   const dir = new THREE.DirectionalLight(0xffffff, 0.9); dir.position.set(30, 60, 20); scene.add(dir);
 }
 document.getElementById("start-btn").addEventListener("click", async () => {
+  // Fullscreen + ask to rotate phone
+  try {
+    const el = document.documentElement;
+    if (el.requestFullscreen) await el.requestFullscreen();
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  } catch (_) {}
+  if (window.innerHeight > window.innerWidth) {
+    alert("Please rotate your phone to landscape for the best driving view.");
+  }
   commitCurrentSegment();
   const chunkSize = Math.max(15, Number(document.getElementById("chunk-size-input").value) || 40);
   roadWaypoints = latLngsToWorldMeters(segments);
@@ -193,7 +202,7 @@ function gameLoop(now) {
   forwardSpeed = Math.max(-10, Math.min(maxSpeed, forwardSpeed));
   const speedFactor = Math.min(1, Math.abs(forwardSpeed) / 7);
   const isDrifting = Math.abs(lateralSpeed) > 3.2 || (braking > 0 && Math.abs(forwardSpeed) > 9 && Math.abs(steerNorm) > 0.35);
-  const turnRate = (isDrifting ? 2.65 : 2.15) * steerNorm * speedFactor * (forwardSpeed >= -0.2 ? 1 : -1);
+  const turnRate = -(isDrifting ? 2.65 : 2.15) * steerNorm * speedFactor * (forwardSpeed >= -0.2 ? 1 : -1);
   carState.heading += turnRate * dt;
   const lateralGrip = isDrifting ? 2.4 : 7.5; lateralSpeed *= Math.exp(-lateralGrip * dt);
   const newFwdX = -Math.sin(carState.heading), newFwdZ = -Math.cos(carState.heading);
