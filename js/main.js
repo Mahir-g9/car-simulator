@@ -1,4 +1,4 @@
-import {initMap,getPick,resetPick} from "./maps.js";
+import {initMap,getPick,resetPick,setViewTo} from "./maps.js";
 import {listMaps,saveMap,savePos,getPos,getMeta,setMeta,exportAll,importAll} from "./store.js";
 import {CAR_CATALOG,UPGRADE_KEYS,getCarStats} from "./cars.js";
 import {mountGarage,unmountGarage} from "./garage3d.js";
@@ -326,12 +326,10 @@ function setupNewMap(){
           const R = 6378137;
           const lat = originLat - (saved.z / R) * 180 / Math.PI;
           const lng = originLng + (saved.x / (R * Math.cos(originLat * Math.PI / 180))) * 180 / Math.PI;
-          const mapsMod = await import("./maps.js");
-          if(mapsMod.setViewTo) setTimeout(()=>mapsMod.setViewTo(lat, lng, 17), 200);
+          setTimeout(()=>setViewTo(lat, lng, 17), 200);
           __toast("Loaded your last position — tap Save & Play to apply settings");
         } else if(m.start){
-          const mapsMod = await import("./maps.js");
-          if(mapsMod.setViewTo) setTimeout(()=>mapsMod.setViewTo(m.start[0], m.start[1], 16), 200);
+          setTimeout(()=>setViewTo(m.start[0], m.start[1], 16), 200);
           __toast("Loaded last map — tap Save & Play to resume");
         }
       }
