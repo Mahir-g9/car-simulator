@@ -16,9 +16,9 @@ export function initEngine(canvas,opts){
   viewMode=opts.viewMode||0; if(opts.timeOfDay!==undefined)timeOfDay=opts.timeOfDay;
   nitro=1.0; nitroOn=false; coinCount=0;
   if(opts.specs)carSpecs={...carSpecs,...opts.specs};
-  renderer=new THREE.WebGLRenderer({canvas,antialias:gfx!=="low",powerPreference:"high-performance"});
+  renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:"default"});
   renderer.setSize(innerWidth,innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio,gfx==="low"?1:gfx==="medium"?1.5:2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,gfx==="low"?1:gfx==="medium"?1.25:1.5));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=gfx==="veryhigh"?THREE.ACESFilmicToneMapping:THREE.ReinhardToneMapping;
   renderer.toneMappingExposure=1.0*brightness;
@@ -39,7 +39,7 @@ export function initEngine(canvas,opts){
   sun=new THREE.DirectionalLight(0xffffff,gfx==="veryhigh"?2.5:1.5);
   sun.position.set(30,60,20);
   if(gfx==="veryhigh"){
-    sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+    sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
     sun.shadow.camera.near=1;sun.shadow.camera.far=300;sun.shadow.camera.left=-80;sun.shadow.camera.right=80;sun.shadow.camera.top=80;sun.shadow.camera.bottom=-80;
   }
   scene.add(sun);

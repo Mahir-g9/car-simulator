@@ -204,10 +204,20 @@ document.getElementById("import-file").addEventListener("change",async(e)=>{
 // New Map
 let newMapPick={start:null,end:null,mode:"manual"};
 function setupNewMap(){
-  resetPick();newMapPick={start:null,end:null,mode:"manual"};
-  const modeSel=document.getElementById("map-mode");
-  initMap("map",modeSel.value,p=>{newMapPick=p;});
-  modeSel.onchange=()=>initMap("map",modeSel.value,p=>{newMapPick=p;});
+  resetPick(); newMapPick = { start:null, end:null, mode:"manual" };
+  // Free the garage GPU context before showing map UI (prevents tab crash on mobile)
+  try { if (typeof unmountGarage === "function") unmountGarage(document.getElementById("garage-canvas")); } catch(_){}
+  const modeSel = document.getElementById("map-mode");
+  // Init once on screen open
+  setTimeout(() => initMap("map", modeSel.value, p => { newMapPick = p; }), 60);
+  // Debounced mode switch — avoids double Leaflet init on rapid taps
+  let t = null;
+  modeSel.onchange = () => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => {
+      try { initMap("map", modeSel.value, p => { newMapPick = p; }); } catch(e){ console.warn(e); }
+    }, 120);
+  };
 }
 document.getElementById("save-play").addEventListener("click",async()=>{
   const mode=document.getElementById("map-mode").value;

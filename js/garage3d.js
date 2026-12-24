@@ -8,8 +8,8 @@ let raf = null, mounted = false;
 export function mountGarage(canvas, carDef, options = {}) {
   const gfx = options.gfx || "medium";
   if (!renderer) {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -120,6 +120,7 @@ export function mountGarage(canvas, carDef, options = {}) {
 
 export function unmountGarage(canvas) {
   mounted = false;
+  if (raf) { cancelAnimationFrame(raf); raf = null; }
 }
 
 function resizeGarage(canvas) {
@@ -295,7 +296,7 @@ function buildGarageRoom(scene) {
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.position.set(4, 7, 5);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.near = 0.5;
   key.shadow.camera.far = 30;
   key.shadow.camera.left = -8;

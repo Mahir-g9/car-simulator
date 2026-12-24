@@ -1,20 +1,50 @@
 let map=null, startMarker=null, endMarker=null, startLatLng=null, endLatLng=null, onPick=null;
 export function initMap(container, mode, pickCallback){
-  if(map){map.remove();}
-  map=L.map(container).setView([24.7471,90.4203],14);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OSM"}).addTo(map);
-  onPick=pickCallback;
-  map.on("click",(e)=>{
-    if(mode==="manual"){
-      if(!startLatLng){startLatLng=e.latlng;startMarker=L.marker(e.latlng).addTo(map).bindPopup("Start").openPopup();}
-      else if(!endLatLng){endLatLng=e.latlng;endMarker=L.marker(e.latlng).addTo(map).bindPopup("End");}
-      else{map.removeLayer(startMarker);map.removeLayer(endMarker);startLatLng=e.latlng;endLatLng=null;startMarker=L.marker(e.latlng).addTo(map);}
+  // Full teardown of any previous map instance (fixes crash on mode change)
+  if (map) {
+    try { map.off(); map.remove(); } catch(_){}
+    map = null;
+  }
+  const el = typeof container === "string" ? document.getElementById(container) : container;
+  if (!el) { console.error("initMap: container not found"); return null; }
+  // Ensure container has real size before Leaflet measures it
+  el.style.width = el.style.width || "100%";
+  if (el.clientHeight < 50) el.style.height = "34vh";
+
+  map = L.map(el, { preferCanvas: true, zoomControl: true, attributionControl: true })
+           .setView([24.7471, 90.4203], 14);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18,
+    tileSize: 256,
+    updateWhenIdle: true,
+    updateWhenZooming: false,
+    keepBuffer: 2,
+    attribution: "&copy; OSM"
+  }).addTo(map);
+
+  onPick = pickCallback;
+  map.on("click", (e) => {
+    if (mode === "manual") {
+      if (!startLatLng) { startLatLng = e.latlng; startMarker = L.marker(e.latlng).addTo(map); }
+      else if (!endLatLng) { endLatLng = e.latlng; endMarker = L.marker(e.latlng).addTo(map); }
+      else {
+        if (startMarker) map.removeLayer(startMarker);
+        if (endMarker) map.removeLayer(endMarker);
+        startLatLng = e.latlng; endLatLng = null;
+        startMarker = L.marker(e.latlng).addTo(map);
+      }
     } else {
-      startLatLng=e.latlng; if(startMarker)map.removeLayer(startMarker); startMarker=L.marker(e.latlng).addTo(map).bindPopup("Start").openPopup();
+      startLatLng = e.latlng;
+      if (startMarker) map.removeLayer(startMarker);
+      startMarker = L.marker(e.latlng).addTo(map);
     }
-    if(onPick) onPick({start:startLatLng,end:endLatLng,mode});
+    if (onPick) onPick({ start: startLatLng, end: endLatLng, mode });
   });
-  setTimeout(()=>map.invalidateSize(),100);
+
+  // Defer invalidateSize so layout has settled — two passes for Android
+  setTimeout(() => { try { map && map.invalidateSize(); } catch(_){} }, 80);
+  setTimeout(() => { try { map && map.invalidateSize(); } catch(_){} }, 300);
   return map;
 }
 export function getMap(){return map;}
