@@ -37,8 +37,9 @@ export function initEngine(canvas,opts){
   camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.1,1200);
   carRig=new THREE.Group();carRig.add(camera);scene.add(carRig);
 
-  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.5,.25,1.4),new THREE.MeshStandardMaterial({color:0x1e293b,metalness:.6,roughness:.3}));
-  hood.position.set(0,-.55,-1.35);carRig.add(hood);
+  // Subtle dashboard edge (much smaller and lower so it doesn't block view)
+  const hood=new THREE.Mesh(new THREE.BoxGeometry(1.4,.08,0.9),new THREE.MeshStandardMaterial({color:0x1e293b,metalness:.6,roughness:.3}));
+  hood.position.set(0,-0.75,-1.6);carRig.add(hood);
 
   if(gfx==="veryhigh"||gfx==="high"){
     pmrem=new THREE.PMREMGenerator(renderer);
@@ -129,7 +130,8 @@ export function initEngine(canvas,opts){
       for (let y=8; y<256; y+=40) x.fillRect(122, y, 12, 22);
       const t = new THREE.CanvasTexture(c);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(1, 6);
+      t.repeat.set(1, 40);  // 40 repeats along the 520m length so texture is visible
+      t.anisotropy = 4;
       return t;
     })();
     const roadMat = new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.85, metalness: 0.15 });
@@ -137,10 +139,10 @@ export function initEngine(canvas,opts){
     // 4 radial asphalt roads
     for (let i=0;i<4;i++){
       const ang = (i/4)*Math.PI*2;
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 520), roadMat);
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 460), roadMat);
       road.rotation.x = -Math.PI/2;
       road.rotation.z = ang;
-      road.position.set(Math.sin(ang)*100, 0.02, -Math.cos(ang)*100);
+      road.position.set(Math.sin(ang)*240, 0.02, -Math.cos(ang)*240);
       road.receiveShadow = (gfx==="veryhigh");
       scene.add(road);
     }
@@ -205,6 +207,21 @@ export function initEngine(canvas,opts){
       }
     }
     // Grass tufts along the grass patches (not the roads)
+    // Street lamps along each road
+    const lampMat = new THREE.MeshStandardMaterial({color:0x1f2937, roughness:.6, metalness:.6});
+    const lampBulbMat = new THREE.MeshStandardMaterial({color:0xfff4cc, emissive:0xffe066, emissiveIntensity:2.0});
+    for (let i=0;i<4;i++){
+      const ang = (i/4)*Math.PI*2 + Math.PI/4;
+      for (let r=30; r<300; r+=40){
+        const lx = Math.sin(ang)*r, lz = -Math.cos(ang)*r;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.2,7,6), lampMat);
+        pole.position.set(lx+Math.cos(ang)*8, 3.5, lz+Math.sin(ang)*8);
+        scene.add(pole);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.4,8,8), lampBulbMat);
+        bulb.position.set(lx+Math.cos(ang)*8, 7, lz+Math.sin(ang)*8);
+        scene.add(bulb);
+      }
+    }
     const tuftMat = new THREE.MeshStandardMaterial({color:0x3a8f3a, roughness:1});
     for (let i=0;i<240;i++){
       const ang = Math.random()*Math.PI*2, rad = 18 + Math.random()*200;
@@ -253,7 +270,7 @@ export function initEngine(canvas,opts){
     emissive:0xffc400, emissiveIntensity:0.35, envMapIntensity:1.8
   });
   // Cylinder rotated so the textured face points toward camera; gold rim on the side
-  const coinGeo=new THREE.CylinderGeometry(0.62,0.62,0.14,28,1,false);
+  const coinGeo=new THREE.CylinderGeometry(0.42,0.42,0.10,24,1,false);
   const coinMats=[coinEdgeMat,coinFaceMat,coinFaceMat];
   // Soft glow sprite behind each coin
   function makeGlowTex(){
@@ -267,7 +284,7 @@ export function initEngine(canvas,opts){
     return new THREE.CanvasTexture(c);
   }
   const glowTex=makeGlowTex();
-  const glowMat=new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.85});
+  const glowMat=new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.55});
   for(let i=0;i<40;i++){
     const coin=new THREE.Group();
     const body=new THREE.Mesh(coinGeo,coinMats);
@@ -275,7 +292,7 @@ export function initEngine(canvas,opts){
     body.castShadow=(gfx==="veryhigh");
     coin.add(body);
     const glow=new THREE.Sprite(glowMat);
-    glow.scale.set(2.2,2.2,1);
+    glow.scale.set(1.3,1.3,1);
     coin.add(glow);
     coin.position.set((Math.random()-.5)*280,1.25,(Math.random()-.5)*280);
     coin.userData={collected:false,sparkle:Math.random()*Math.PI*2};
@@ -317,7 +334,16 @@ function updateTimeOfDay(t){
   else skyColor.setHSL(0.62,0.6,0.05);
   if(scene.background&&scene.background.setHSL)scene.background.copy(skyColor);else scene.background=skyColor;
   if(scene.fog)scene.fog.color.copy(skyColor);
-  if(skyDome)skyDome.visible=false;
+  // Sky dome stays visible; change its color based on time of day instead of hiding it
+  if(skyDome){
+    skyDome.visible=true;
+    // Tint the dome with the current sky color via material color
+    const domeColor = new THREE.Color();
+    if(sunsetF>0.35)domeColor.setHSL(0.05,0.7,0.25);
+    else if(dayF>0.4)domeColor.setHSL(0.58,0.75,0.65);
+    else domeColor.setHSL(0.62,0.6,0.08);
+    if(skyDome.material.color)skyDome.material.color.copy(domeColor);
+  }
 }
 
 export function setDriving(v){isDriving=v;if(v){lastT=performance.now();requestAnimationFrame(loop);}}
@@ -368,7 +394,7 @@ function loop(now){
     carState.springV+=((targetSpring-carState.springY)*k-carState.springV*damp)*dt;
     carState.springY+=carState.springV*dt;carState.y=1.35+carState.springY;
     carRig.position.set(carState.x,carState.y,carState.z);carRig.rotation.y=carState.heading;carRig.rotation.z=carState.springY*.45;
-    if(viewMode===0){camera.position.set(0,0,0);camera.rotation.set(0,0,0);}
+    if(viewMode===0){camera.position.set(0,0.05,-0.2);camera.rotation.set(-0.02,0,0);}
     else if(viewMode===1){camera.position.set(0,2.4,6.5);camera.rotation.set(-0.18,0,0);}
     else{camera.position.set(0,14,0.01);camera.rotation.set(-Math.PI/2,0,0);}
     camera.rotation.z=-lateralSpeed*.012;
