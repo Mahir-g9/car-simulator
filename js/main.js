@@ -1,13 +1,15 @@
 import {initMap,getPick,resetPick} from "./maps.js";
 import {listMaps,saveMap,savePos,getPos,getMeta,setMeta,exportAll,importAll} from "./store.js";
 import {CAR_CATALOG,UPGRADE_KEYS,getCarStats} from "./cars.js";
+import {mountGarage,unmountGarage} from "./garage3d.js";
 import * as engine from "./engine.js";
 
 const screens=[...document.querySelectorAll(".screen")];
 let currentCar="default";
 let currentMapId=null;
 let coins=0;
-let upgrades={}; // { carId: { topSpeed: lvl, ... } }
+let upgrades={};
+let garageMounted=false;
 
 function show(name){
   screens.forEach(s=>s.classList.remove("active"));
@@ -15,6 +17,7 @@ function show(name){
   if(name==="album")refreshAlbum();
   if(name==="new-map")setupNewMap();
   if(name==="garage")refreshGarage();
+  if(name!=="garage"&&garageMounted){garageMounted=false;}
 }
 
 async function loadMeta(){
@@ -23,29 +26,51 @@ async function loadMeta(){
   currentCar = await getMeta("currentCar", "default");
   document.getElementById("coin-count").textContent = coins;
 }
-async function addCoins(n){
-  coins += n;
-  document.getElementById("coin-count").textContent = coins;
-  await setMeta("coins", coins);
+
+// --- FULLSCREEN + ROTATE (works on every Play button tap) ---
+function requestFSAndRotate(){
+  const el = document.documentElement;
+  try {
+    if (el.requestFullscreen) el.requestFullscreen({ navigationUI: "hide" });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
+    else if (el.msRequestFullscreen) el.msRequestFullscreen();
+  } catch(_){}
+  // Try to lock landscape after entering fullscreen
+  const tryLock = () => {
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock("landscape").catch(()=>{});
+    }
+  };
+  if (document.fullscreenElement || document.webkitFullscreenElement) tryLock();
+  else document.addEventListener("fullscreenchange", function once(){
+    document.removeEventListener("fullscreenchange", once);
+    tryLock();
+  }, { once: true });
+
+  // Show rotate overlay if still portrait (after a tick so FS settles)
+  setTimeout(()=>{
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const isLocked = screen.orientation && screen.orientation.type && screen.orientation.type.startsWith("landscape");
+    if (isPortrait && !isLocked) {
+      document.getElementById("rotate-overlay").classList.remove("hidden");
+    }
+  }, 300);
 }
 
-// Navigation
-document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
-
-// Home screen Play: fullscreen + rotate on direct tap
-document.getElementById("home-play-btn").addEventListener("click", async ()=>{
-  try{
-    const el=document.documentElement;
-    if(el.requestFullscreen) await el.requestFullscreen();
-    else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-  }catch(_){}
-  if(innerHeight>innerWidth){
-    alert("Please rotate your phone to landscape for the best view.");
-  }
-  show("garage");
+document.getElementById("rotate-ok").addEventListener("click",()=>{
+  document.getElementById("rotate-overlay").classList.add("hidden");
 });
 
-// Home screen Exit
+// Click handlers for all [data-go] — plus fullscreen if data-fs
+document.querySelectorAll("[data-go]").forEach(b=>{
+  b.addEventListener("click",()=>{
+    if (b.dataset.fs === "1") requestFSAndRotate();
+    show(b.dataset.go);
+  });
+});
+
+// Home Exit
 document.getElementById("home-exit-btn").addEventListener("click", ()=>{
   window.close();
   setTimeout(()=>{
@@ -71,7 +96,7 @@ document.getElementById("leave-btn").addEventListener("click",async()=>{
   show("album");
 });
 
-// Garage rendering
+// Garage rendering with 3D
 function refreshGarage(){
   const list=document.getElementById("garage-list");
   list.innerHTML="";
@@ -89,7 +114,6 @@ function refreshGarage(){
   }
   const active=CAR_CATALOG[currentCar]||CAR_CATALOG.default;
   document.getElementById("garage-car-name").textContent=active.name;
-  document.querySelector("#garage-car-preview .car-hero-icon").className=`fa-solid ${active.icon} car-hero-icon`;
   const stats=getCarStats(currentCar,upgrades[currentCar]||{});
   const chips=document.getElementById("garage-car-specs");
   chips.innerHTML=`
@@ -102,9 +126,17 @@ function refreshGarage(){
     <span class="spec-chip">Nitro ${stats.nitro.toFixed(2)}</span>
   `;
   document.getElementById("coin-count").textContent=coins;
+
+  // Mount 3D after layout is visible
+  setTimeout(()=>{
+    const canvas=document.getElementById("garage-canvas");
+    if(!canvas)return;
+    mountGarage(canvas, active, {gfx:"high"});
+    garageMounted=true;
+  }, 30);
 }
 
-// Upgrades panel
+// Upgrades
 const upgradePanel=document.getElementById("upgrade-panel");
 document.getElementById("garage-upgrade-btn").addEventListener("click",()=>{
   renderUpgradePanel();
@@ -216,6 +248,8 @@ async function startGame(id){
   engine.initEngine(canvas,opts);
   engine.setDriving(true);
   setupDriveControls();
+  // Fullscreen + rotate if still not done
+  if (!document.fullscreenElement) requestFSAndRotate();
 }
 
 // Drive controls

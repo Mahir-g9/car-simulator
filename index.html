@@ -14,18 +14,16 @@
 </head>
 <body>
 
-<!-- 0. HOME -->
 <section id="menu-screen" class="screen active">
   <div class="home-brand">
     <i class="fa-solid fa-car-side brand-icon"></i>
     <h1>Car Simulator</h1>
     <p class="sub">HTML Edition</p>
   </div>
-  <button class="big primary" data-go="garage" id="home-play-btn">Play</button>
+  <button class="big primary" data-go="garage" data-fs="1">Play</button>
   <button class="big warn-outline" id="home-exit-btn"><i class="fa-solid fa-right-from-bracket"></i> Exit</button>
 </section>
 
-<!-- 1. GARAGE -->
 <section id="garage-screen" class="screen garage-layout">
   <header class="garage-top">
     <button class="icon-btn" data-go="menu"><i class="fa-solid fa-arrow-left"></i></button>
@@ -43,21 +41,20 @@
   </div>
 
   <main class="garage-body">
-    <div id="garage-car-preview">
-      <i class="fa-solid fa-car-side car-hero-icon"></i>
-      <div id="garage-car-name">Default</div>
-      <div id="garage-car-specs" class="specs-chips"></div>
+    <div id="garage-3d-wrap">
+      <canvas id="garage-canvas"></canvas>
     </div>
+    <div id="garage-car-name">Default</div>
+    <div id="garage-car-specs" class="specs-chips"></div>
     <div id="garage-list"></div>
   </main>
 
   <footer class="garage-footer">
-    <button class="fab-play" data-go="album"><i class="fa-solid fa-play"></i> Play</button>
     <button class="fab-back" data-go="menu"><i class="fa-solid fa-arrow-left"></i> Back</button>
+    <button class="fab-play" data-go="album"><i class="fa-solid fa-play"></i> Play</button>
   </footer>
 </section>
 
-<!-- 2. ALBUM -->
 <section id="album-screen" class="screen">
   <header class="album-head">
     <button class="icon-btn" data-go="garage"><i class="fa-solid fa-arrow-left"></i></button>
@@ -74,7 +71,6 @@
   <input id="import-file" type="file" accept=".json" hidden/>
 </section>
 
-<!-- 3. NEW MAP / SETTINGS -->
 <section id="new-map-screen" class="screen">
   <h2>New Map</h2>
   <label class="row">Mode
@@ -105,7 +101,6 @@
   <button class="big" data-go="album">Back</button>
 </section>
 
-<!-- 4. GAME -->
 <section id="game-screen" class="screen">
   <canvas id="game-canvas"></canvas>
   <div id="hud-top">
@@ -124,6 +119,16 @@
     <button id="brake-btn" class="pedal-btn">BRAKE</button>
   </div>
 </section>
+
+<!-- Rotate / Fullscreen overlay prompt -->
+<div id="rotate-overlay" class="hidden">
+  <div class="rotate-card">
+    <i class="fa-solid fa-mobile-screen-button rotate-icon"></i>
+    <h3>Rotate your phone</h3>
+    <p>Turn to landscape for the best driving view</p>
+    <button id="rotate-ok" class="primary">Continue anyway</button>
+  </div>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

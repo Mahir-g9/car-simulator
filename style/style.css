@@ -14,7 +14,6 @@ button.warn{background:var(--danger);color:#fff}
 button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(239,68,68,.5)}
 .icon-btn{min-width:var(--tap);min-height:var(--tap);padding:8px 12px;display:grid;place-items:center;font-size:18px}
 
-/* HOME */
 .home-brand{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:12px}
 .brand-icon{font-size:54px;color:var(--info);filter:drop-shadow(0 0 18px rgba(56,189,248,.45))}
 
@@ -25,16 +24,18 @@ button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(2
 .coin-pill{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;min-height:var(--tap)}
 #coin-display i{color:var(--gold)}
 #garage-upgrade-btn i{color:var(--info)}
-.garage-body{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;overflow:auto}
-#garage-car-preview{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
-.car-hero-icon{font-size:82px;color:var(--info);filter:drop-shadow(0 10px 24px rgba(56,189,248,.25))}
+.garage-body{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;overflow:auto}
+#garage-3d-wrap{width:min(560px,96vw);height:42vh;min-height:220px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0b0f16;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#garage-canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#garage-canvas:active{cursor:grabbing}
 #garage-car-name{font-size:20px;font-weight:800}
-.specs-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:320px}
+.specs-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:340px}
 .spec-chip{font-size:11px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 9px;color:var(--sub)}
-#garage-list{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-.car-card{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:12px 16px;min-width:118px;text-align:center;transition:border-color .2s,transform .15s}
+#garage-list{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.car-card{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px 14px;min-width:104px;text-align:center;transition:border-color .2s,transform .15s}
 .car-card.sel{border-color:var(--accent);transform:translateY(-2px)}
-.car-card i{font-size:26px;color:var(--info)}
+.car-card i{font-size:22px;color:var(--info)}
+.car-card div{font-size:12px;margin-top:4px}
 .garage-footer{width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--panel);border-top:1px solid var(--line)}
 .fab-play{background:var(--accent);color:#06130a;border-radius:999px;padding:14px 28px;font-size:17px;display:flex;align-items:center;gap:8px}
 .fab-back{background:var(--panel2);border-radius:999px;padding:14px 22px;display:flex;align-items:center;gap:8px}
@@ -75,4 +76,13 @@ button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(2
 .pedal-btn{width:104px;height:68px;border-radius:14px;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 #gas-btn{background:#16a34a;color:#fff}#gas-btn.active{background:#22c55e;transform:scale(.97)}
 #brake-btn{background:#dc2626;color:#fff}#brake-btn.active{background:#ef4444;transform:scale(.97)}
+
+/* Rotate overlay */
+#rotate-overlay{position:fixed;inset:0;background:rgba(6,10,16,.94);z-index:999;display:flex;align-items:center;justify-content:center;padding:20px}
+.rotate-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;text-align:center;max-width:360px}
+.rotate-icon{font-size:56px;color:var(--info);animation:rot 1.8s ease-in-out infinite}
+@keyframes rot{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}
+.rotate-card h3{margin:14px 0 6px}
+.rotate-card p{margin:0 0 18px;color:var(--sub);font-size:13px}
+
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
