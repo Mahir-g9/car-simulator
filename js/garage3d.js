@@ -83,6 +83,9 @@ export function mountGarage(canvas, carDef, options = {}) {
 
   resizeGarage(canvas);
   mounted = true;
+  setTimeout(()=>resizeGarage(canvas), 60);
+  setTimeout(()=>resizeGarage(canvas), 250);
+  window.addEventListener("resize", ()=>resizeGarage(canvas));
   if (!raf) {
     let last = performance.now();
     const loop = (now) => {
@@ -120,13 +123,13 @@ export function unmountGarage(canvas) {
 }
 
 function resizeGarage(canvas) {
-  const parent = canvas.parentElement;
-  if (!parent || !renderer || !camera) return;
-  const w = parent.clientWidth || 300;
-  const h = parent.clientHeight || 300;
+  if (!renderer || !camera) return;
+  const w = canvas.clientWidth || window.innerWidth;
+  const h = canvas.clientHeight || window.innerHeight;
+  if (w < 10 || h < 10) return;
   renderer.setSize(w, h, false);
-  canvas.width = w * renderer.getPixelRatio();
-  canvas.height = h * renderer.getPixelRatio();
+  canvas.width = Math.floor(w * renderer.getPixelRatio());
+  canvas.height = Math.floor(h * renderer.getPixelRatio());
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }

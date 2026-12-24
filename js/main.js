@@ -30,37 +30,23 @@ async function loadMeta(){
 // --- FULLSCREEN + ROTATE (works on every Play button tap) ---
 function requestFSAndRotate(){
   const el = document.documentElement;
-  try {
-    if (el.requestFullscreen) el.requestFullscreen({ navigationUI: "hide" });
-    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    else if (el.mozRequestFullScreen) el.mozRequestFullScreen();
-    else if (el.msRequestFullscreen) el.msRequestFullscreen();
-  } catch(_){}
-  // Try to lock landscape after entering fullscreen
-  const tryLock = () => {
-    if (screen.orientation && screen.orientation.lock) {
-      screen.orientation.lock("landscape").catch(()=>{});
-    }
+  const fsCall =
+    el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) :
+    el.webkitRequestFullscreen ? el.webkitRequestFullscreen() :
+    el.mozRequestFullScreen ? el.mozRequestFullScreen() :
+    el.msRequestFullscreen ? el.msRequestFullscreen() : null;
+  const afterFS = () => {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock("landscape").catch(()=>{});
+      }
+    } catch(_){}
   };
-  if (document.fullscreenElement || document.webkitFullscreenElement) tryLock();
-  else document.addEventListener("fullscreenchange", function once(){
-    document.removeEventListener("fullscreenchange", once);
-    tryLock();
-  }, { once: true });
-
-  // Show rotate overlay if still portrait (after a tick so FS settles)
-  setTimeout(()=>{
-    const isPortrait = window.innerHeight > window.innerWidth;
-    const isLocked = screen.orientation && screen.orientation.type && screen.orientation.type.startsWith("landscape");
-    if (isPortrait && !isLocked) {
-      document.getElementById("rotate-overlay").classList.remove("hidden");
-    }
-  }, 300);
+  if (fsCall && fsCall.then) fsCall.then(afterFS).catch(afterFS);
+  else afterFS();
 }
 
-document.getElementById("rotate-ok").addEventListener("click",()=>{
-  document.getElementById("rotate-overlay").classList.add("hidden");
-});
+
 
 // Click handlers for all [data-go] — plus fullscreen if data-fs
 document.querySelectorAll("[data-go]").forEach(b=>{

@@ -25,7 +25,9 @@
 </section>
 
 <section id="garage-screen" class="screen garage-layout">
-  <header class="garage-top">
+  <div id="garage-3d-wrap"><canvas id="garage-canvas"></canvas></div>
+
+  <header class="garage-top garage-float">
     <button class="icon-btn" data-go="menu"><i class="fa-solid fa-arrow-left"></i></button>
     <div class="garage-title">Garage</div>
     <button class="coin-pill" id="garage-upgrade-btn"><i class="fa-solid fa-screwdriver-wrench"></i> Upgrade</button>
@@ -40,16 +42,13 @@
     <div id="upgrade-list"></div>
   </div>
 
-  <main class="garage-body">
-    <div id="garage-3d-wrap">
-      <canvas id="garage-canvas"></canvas>
-    </div>
+  <div class="garage-overlay-bottom garage-float">
     <div id="garage-car-name">Default</div>
     <div id="garage-car-specs" class="specs-chips"></div>
     <div id="garage-list"></div>
-  </main>
+  </div>
 
-  <footer class="garage-footer">
+  <footer class="garage-footer garage-float">
     <button class="fab-back" data-go="menu"><i class="fa-solid fa-arrow-left"></i> Back</button>
     <button class="fab-play" data-go="album"><i class="fa-solid fa-play"></i> Play</button>
   </footer>
