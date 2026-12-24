@@ -9,6 +9,8 @@ import {createTraffic} from "./traffic.js";
 let renderer,scene,camera,carRig,terrain,traffic,sun,hemi,composer,pmrem,envTex,bloom;
 let skyDome=null,sunMesh=null,moonMesh=null,stars=null,coinsGroup=null,coinPickups=[];
 let carState={x:0,y:1.35,z:0,heading:0,vx:0,vz:0,speed:0,lateral:0,springY:0,springV:0};
+const _skyColor=new THREE.Color(),_sunColor=new THREE.Color(),_domeColor=new THREE.Color();
+let _todTimer=0;
 let isDriving=false,paused=false,gasHeld=false,brakeHeld=false,steer=0,nitroOn=false;
 let lastT=0,gfx="low",brightness=1,saveCb=null,saveTimer=0;
 let carSpecs={topSpeed:42,accel:28,grip:7.5,driftGrip:2.4,turnRate:2.15,driftTurn:2.65,spring:1.0,suspension:1.0,nitro:1.0};
@@ -25,11 +27,11 @@ export function initEngine(canvas,opts){
 
   renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:"default"});
   renderer.setSize(innerWidth,innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio,gfx==="low"?1:gfx==="medium"?1.25:1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio,gfx==="low"?0.8:gfx==="medium"?1.0:gfx==="high"?1.25:1.5));
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=gfx==="veryhigh"?THREE.ACESFilmicToneMapping:THREE.ReinhardToneMapping;
   renderer.toneMappingExposure=1.0*brightness;
-  renderer.shadowMap.enabled=gfx==="veryhigh";
+  renderer.shadowMap.enabled=(gfx==="veryhigh");
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
   scene=new THREE.Scene();
@@ -88,8 +90,7 @@ export function initEngine(canvas,opts){
   const sgeo=new THREE.BufferGeometry();const sv=[];
   for(let i=0;i<800;i++){const r=420,th=Math.random()*Math.PI*2,ph=Math.random()*Math.PI*0.45;sv.push(Math.cos(th)*Math.sin(ph)*r,Math.cos(ph)*r,Math.sin(th)*Math.sin(ph)*r);}
   sgeo.setAttribute("position",new THREE.Float32BufferAttribute(sv,3));
-  stars=new THREE.Points(sgeo,new THREE.PointsMaterial({color:0xffffff,size:1.2,transparent:true,opacity:0.95}));
-  scene.add(stars);
+  if(gfx!=="low"){ stars=new THREE.Points(sgeo,new THREE.PointsMaterial({color:0xffffff,size:1.2,transparent:true,opacity:0.95})); scene.add(stars); }
 
   // Ground
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),new THREE.MeshStandardMaterial({color:envMode==="jungle"?0x2e7d32:0x2a3142,roughness:1}));
@@ -108,11 +109,13 @@ export function initEngine(canvas,opts){
       const ang=Math.random()*Math.PI*2,rad=30+Math.random()*240;
       tree.position.set(Math.cos(ang)*rad,0,Math.sin(ang)*rad);tree.castShadow=(gfx==="veryhigh");scene.add(tree);
     }
-    const tuftMat=new THREE.MeshStandardMaterial({color:0x3a8f3a,roughness:1});
-    for(let i=0;i<200;i++){
-      const tuft=new THREE.Mesh(new THREE.ConeGeometry(.3,.8,4),tuftMat);
-      const ang=Math.random()*Math.PI*2,rad=10+Math.random()*160;
-      tuft.position.set(Math.cos(ang)*rad,.4,Math.sin(ang)*rad);scene.add(tuft);
+    if(gfx!=="low"){
+      const tuftMat=new THREE.MeshStandardMaterial({color:0x3a8f3a,roughness:1});
+      for(let i=0;i<200;i++){
+        const tuft=new THREE.Mesh(new THREE.ConeGeometry(.3,.8,4),tuftMat);
+        const ang=Math.random()*Math.PI*2,rad=10+Math.random()*160;
+        tuft.position.set(Math.cos(ang)*rad,.4,Math.sin(ang)*rad);scene.add(tuft);
+      }
     }
   } else {
     // === BUILDINGS MODE: shops, towers, bridges, asphalt roads, grass ===
@@ -285,7 +288,8 @@ export function initEngine(canvas,opts){
   }
   const glowTex=makeGlowTex();
   const glowMat=new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.55});
-  for(let i=0;i<40;i++){
+  const _coinCount=(gfx==="low"?10:gfx==="medium"?20:40);
+  for(let i=0;i<_coinCount;i++){
     const coin=new THREE.Group();
     const body=new THREE.Mesh(coinGeo,coinMats);
     body.rotation.x=Math.PI/2; // face camera
@@ -321,28 +325,23 @@ function updateTimeOfDay(t){
   if(sun){
     sun.position.set(Math.cos(angle)*200,Math.sin(angle)*200+20,50);
     sun.intensity=(gfx==="veryhigh"?3.5:2.2)*(0.15+dayF*1.1)*brightness;
-    const c=new THREE.Color();
-    if(sunsetF>0.3)c.setHSL(0.06,0.85,0.55);
-    else if(dayF>0.3)c.setHSL(0.14,0.3,0.95);
-    else c.setHSL(0.6,0.4,0.3);
-    sun.color.copy(c);
+    if(sunsetF>0.3)_sunColor.setHSL(0.06,0.85,0.55);
+    else if(dayF>0.3)_sunColor.setHSL(0.14,0.3,0.95);
+    else _sunColor.setHSL(0.6,0.4,0.3);
+    sun.color.copy(_sunColor);
   }
   if(hemi){hemi.intensity=(0.3+dayF*0.8)*brightness;hemi.color.setHSL(0.6,0.5,0.1+dayF*0.55);}
-  const skyColor=new THREE.Color();
-  if(sunsetF>0.35)skyColor.setHSL(0.05,0.7,0.25);
-  else if(dayF>0.4)skyColor.setHSL(0.58,0.75,0.55);
-  else skyColor.setHSL(0.62,0.6,0.05);
-  if(scene.background&&scene.background.setHSL)scene.background.copy(skyColor);else scene.background=skyColor;
-  if(scene.fog)scene.fog.color.copy(skyColor);
-  // Sky dome stays visible; change its color based on time of day instead of hiding it
+  if(sunsetF>0.35)_skyColor.setHSL(0.05,0.7,0.25);
+  else if(dayF>0.4)_skyColor.setHSL(0.58,0.75,0.55);
+  else _skyColor.setHSL(0.62,0.6,0.05);
+  if(scene.background&&scene.background.setHSL)scene.background.copy(_skyColor);else scene.background=_skyColor;
+  if(scene.fog)scene.fog.color.copy(_skyColor);
   if(skyDome){
     skyDome.visible=true;
-    // Tint the dome with the current sky color via material color
-    const domeColor = new THREE.Color();
-    if(sunsetF>0.35)domeColor.setHSL(0.05,0.7,0.25);
-    else if(dayF>0.4)domeColor.setHSL(0.58,0.75,0.65);
-    else domeColor.setHSL(0.62,0.6,0.08);
-    if(skyDome.material.color)skyDome.material.color.copy(domeColor);
+    if(sunsetF>0.35)_domeColor.setHSL(0.05,0.7,0.25);
+    else if(dayF>0.4)_domeColor.setHSL(0.58,0.75,0.65);
+    else _domeColor.setHSL(0.62,0.6,0.08);
+    if(skyDome.material.color)skyDome.material.color.copy(_domeColor);
   }
 }
 
@@ -419,7 +418,7 @@ function loop(now){
         if(onCoin)onCoin(coinCount);
       }
     }
-    updateTimeOfDay(timeOfDay);
+    _todTimer+=dt; if(_todTimer>0.25){ _todTimer=0; updateTimeOfDay(timeOfDay); }
     const kmh=Math.round(carState.speed*3.6);const el=document.getElementById("speed-readout");if(el)el.textContent=`${kmh} km/h`;
     if(window.__updateMinimap)window.__updateMinimap(carState.x,carState.z,carState.heading);
     saveTimer+=dt;if(saveTimer>2&&saveCb){saveTimer=0;saveCb({x:carState.x,z:carState.z,heading:carState.heading});}

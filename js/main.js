@@ -389,7 +389,19 @@ function initMinimap(){
   const c=document.getElementById("minimap");
   if(!c)return;
   minimapCtx=c.getContext("2d");
-  window.__updateMinimap=(x,z,heading)=>{minimapLast.x=x;minimapLast.z=z;minimapLast.heading=heading;drawMinimap();};
+  window.__updateMinimap=(x,z,heading)=>{
+    minimapLast.x=x;minimapLast.z=z;minimapLast.heading=heading;
+    drawMinimap();
+    // Wheel auto-return, synced to render loop (no separate setInterval)
+    const wheelEl=document.getElementById("steering-wheel");
+    if(wheelEl && !dragging){
+      const rs=240;
+      if(Math.abs(wheelAngle)<rs*0.03)wheelAngle=0;
+      else wheelAngle-=Math.sign(wheelAngle)*rs*0.03;
+      wheelEl.style.transform="rotate("+wheelAngle+"deg)";
+      engine.setSteer(wheelAngle);
+    }
+  };
 }
 function drawMinimap(){
   if(!minimapCtx)return;
@@ -419,7 +431,7 @@ function drawMinimap(){
   minimapCtx.restore();
   minimapCtx.save();
   minimapCtx.translate(cx,cy);
-  minimapCtx.rotate(-minimapLast.heading+Math.PI);
+  minimapCtx.rotate(-minimapLast.heading);
   minimapCtx.fillStyle="#f97316";
   minimapCtx.beginPath();minimapCtx.moveTo(0,-10);minimapCtx.lineTo(6,8);minimapCtx.lineTo(0,4);minimapCtx.lineTo(-6,8);minimapCtx.closePath();minimapCtx.fill();
   minimapCtx.restore();
@@ -481,15 +493,6 @@ function setupDriveControls(){
   brakeBtn.addEventListener("pointerup",()=>{engine.setBrake(false);brakeBtn.classList.remove("active");});
   brakeBtn.addEventListener("pointercancel",()=>{engine.setBrake(false);brakeBtn.classList.remove("active");});
   brakeBtn.addEventListener("pointerleave",()=>{engine.setBrake(false);brakeBtn.classList.remove("active");});
-  setInterval(()=>{
-    if(!dragging){
-      const rs=240;
-      if(Math.abs(wheelAngle)<rs*.03)wheelAngle=0;
-      else wheelAngle-=Math.sign(wheelAngle)*rs*.03;
-      wheelEl.style.transform="rotate("+wheelAngle+"deg)";
-      engine.setSteer(wheelAngle);
-    }
-  },30);
 }
 
 // ===== hud hooks =====
