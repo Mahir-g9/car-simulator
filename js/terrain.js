@@ -240,13 +240,12 @@ out geom;`;
     const key = `${cx}:${cz}`;
     if (loaded.has(key) || pending.has(key)) return;
     pending.set(key, true);
-    const [chunkLat, chunkLng] = toLatLng(cx * CHUNK, cz * CHUNK);
-    const data = await fetchOverpass(chunkLat, chunkLng, 280);
+    const areaData = await fetchWholeArea();
     if (pending.get(key) !== true) return;
     pending.delete(key);
     loaded.add(key);
     if (groups.has(key)) return;
-    buildChunkFromOSM(cx, cz, data);
+    buildChunkFromArea(cx, cz, areaData);
   }
 
   function evict(px, pz, camera) {
@@ -270,6 +269,97 @@ out geom;`;
     }
   }
 
+
+  // ===== WHOLE AREA FETCH — grab all data around origin once, then split per-chunk =====
+  let _areaData = null;
+  let _areaPromise = null;
+  async function fetchWholeArea(){
+    if(_areaData) return _areaData;
+    if(_areaPromise) return _areaPromise;
+    _areaPromise = (async () => {
+      try {
+        const [lat, lng] = [originLat, originLng];
+        const d = 0.008; // ~900m radius
+        const q = `[out:json][timeout:20];
+(
+  way["highway"](${lat-d},${lng-d},${lat+d},${lng+d});
+  way["building"](${lat-d},${lng-d},${lat+d},${lng+d});
+  way["waterway"](${lat-d},${lng-d},${lat+d},${lng+d});
+  way["natural"="water"](${lat-d},${lng-d},${lat+d},${lng+d});
+  node["natural"="peak"](${lat-d},${lng-d},${lat+d},${lng+d});
+  way["natural"="wood"](${lat-d},${lng-d},${lat+d},${lng+d});
+  way["landuse"="forest"](${lat-d},${lng-d},${lat+d},${lng+d});
+);
+out geom;`;
+        const r = await fetch(OVERPASS_URL, { method: "POST", body: q });
+        if (!r.ok) throw new Error("Overpass HTTP " + r.status);
+        const data = await r.json();
+        console.log("[terrain] Area fetch: " + (data.elements?.length||0) + " elements");
+        _areaData = data;
+        if(window.__updateMapStatus) window.__updateMapStatus(data.elements?.length || 0);
+        return data;
+      } catch (err) {
+        console.warn("[terrain] Area fetch failed:", err.message);
+        if(window.__updateMapStatus) window.__updateMapStatus(-1);
+        return null;
+      }
+    })();
+    const result = await _areaPromise;
+    _areaPromise = null;
+    return result;
+  }
+
+  // Build a chunk from the shared area data (filter by proximity to this chunk)
+  function buildChunkFromArea(cx, cz, areaData){
+    if(!areaData) return;
+    const centerX = cx * CHUNK, centerZ = cz * CHUNK;
+    const halfExtent = CHUNK * 0.6; // chunk half + small overlap
+    const g = new THREE.Group();
+    let count = 0;
+
+    if(areaData.elements){
+      for(const el of areaData.elements){
+        if(el.type === "node" && el.tags?.natural === "peak"){
+          const p = toXZ(el.lat, el.lon);
+          if(Math.abs(p.x - centerX) > halfExtent || Math.abs(p.z - centerZ) > halfExtent) continue;
+          addMountain(g, el); count++;
+        } else if(el.type === "way"){
+          const tags = el.tags || {};
+          if(!el.geometry || el.geometry.length < 2) continue;
+          // Quick check — does any vertex fall within this chunk?
+          const pts = el.geometry.map(p => toXZ(p.lat, p.lon));
+          const inChunk = pts.some(p => Math.abs(p.x - centerX) <= halfExtent && Math.abs(p.z - centerZ) <= halfExtent);
+          if(!inChunk) continue;
+
+          if(tags.highway){
+            const w = roadWidthFor(tags);
+            const isBridge = tags.bridge === "yes";
+            const mat = w >= 12 ? mats.asphaltWide : mats.asphaltMed;
+            for(let i=0;i<pts.length-1;i++){
+              const a = pts[i], b = pts[i+1];
+              const mx = (a.x+b.x)/2, mz = (a.z+b.z)/2;
+              if(Math.abs(mx - centerX) > halfExtent || Math.abs(mz - centerZ) > halfExtent) continue;
+              addRoadSegment(g, a, b, w, mat, isBridge); count++;
+            }
+          }
+          if(tags.building){ addBuilding(g, el); count++; }
+          if(tags.waterway || tags.natural === "water" || tags.water){ addWater(g, el); count++; }
+          if(tags.natural === "wood" || tags.landuse === "forest"){ addForest(g, el); count++; }
+        }
+      }
+    }
+
+    if(count === 0){
+      // Fallback: grass ground plane so chunk isn't empty
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK, CHUNK), mats.grass);
+      ground.rotation.x = -Math.PI/2;
+      ground.position.set(centerX, 0.01, centerZ);
+      g.add(ground);
+    }
+    scene.add(g);
+    groups.set(`${cx}:${cz}`, g);
+  }
+
   let lastCx = null, lastCz = null;
   function update(px, pz, camera) {
     const cx = Math.floor(px / CHUNK), cz = Math.floor(pz / CHUNK);
@@ -285,5 +375,7 @@ out geom;`;
     }
   }
 
+  // Kick off whole-area fetch immediately
+  setTimeout(() => fetchWholeArea(), 50);
   return { toXZ, toLatLng, update };
 }

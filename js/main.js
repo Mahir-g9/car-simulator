@@ -224,10 +224,13 @@ async function refreshAlbum(){
     grid.innerHTML='<p style="color:#93a4bd;font-size:13px">No maps yet. Click New Map.</p>';
     return;
   }
+  // Sort newest first
+  maps.sort((a,b)=>(b.created||0)-(a.created||0));
   maps.forEach(m=>{
     const d=document.createElement("div");
     d.className="album-card";
-    d.innerHTML='<strong>'+(m.name||"Untitled")+'</strong><small>'+m.mode+' · '+m.env+'</small><small>'+new Date(m.created).toLocaleDateString()+'</small>';
+    const when = m.created ? new Date(m.created).toLocaleString() : "";
+    d.innerHTML='<strong>'+(m.name||"Untitled")+'</strong><small>'+m.mode+' · '+m.env+' · '+m.gfx+'</small><small>'+when+'</small>';
     d.addEventListener("click",()=>startGame(m.id));
     grid.appendChild(d);
   });
@@ -496,6 +499,7 @@ function setupDriveControls(){
 }
 
 // ===== hud hooks =====
+window.__updateMapStatus=(n)=>{const el=document.getElementById("speed-readout");if(el){const cur=el.textContent;if(n<0)el.textContent="No map data · "+cur;else if(n===0)el.textContent="Empty area · "+cur;else el.textContent=cur;}};
 window.__updateCoins=(n)=>{gameCoins=n;const el=document.getElementById("coin-game-count");if(el)el.textContent=n;};
 window.__updateNitro=(v)=>{const el=document.getElementById("nitro-fill");if(el)el.style.width=Math.round(v*100)+"%";};
 
