@@ -37,7 +37,7 @@ export function initEngine(canvas,opts){
 
   scene=new THREE.Scene();
   scene.fog=new THREE.FogExp2(0x0e1416,gfx==="low"?0.008:0.004);
-  camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.1,1200);
+  camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,0.1,1200);
   carRig=new THREE.Group();carRig.add(camera);scene.add(carRig);
 
   // Subtle dashboard edge (much smaller and lower so it doesn't block view)
@@ -55,7 +55,7 @@ export function initEngine(canvas,opts){
     envTex=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
     scene.environment=envTex;
   }
-  hemi=new THREE.HemisphereLight(0xdbeafe,0x1e293b,1.1*brightness);scene.add(hemi);
+  hemi=new THREE.HemisphereLight(0xc7d6ea,0x1a1f28,0.9*brightness);scene.add(hemi);
   sun=new THREE.DirectionalLight(0xffffff,gfx==="veryhigh"?3.5:2.2);
   sun.position.set(30,60,20);
   if(gfx==="veryhigh"){sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.near=1;sun.shadow.camera.far=400;sun.shadow.camera.left=-120;sun.shadow.camera.right=120;sun.shadow.camera.top=120;sun.shadow.camera.bottom=-120;}
@@ -68,7 +68,7 @@ export function initEngine(canvas,opts){
   const skyCanvas=document.createElement("canvas");skyCanvas.width=512;skyCanvas.height=512;
   const sctx=skyCanvas.getContext("2d");
   const skyGrad=sctx.createLinearGradient(0,0,0,512);
-  skyGrad.addColorStop(0,"#0b1a3a");skyGrad.addColorStop(0.55,"#1e3a6e");skyGrad.addColorStop(0.8,"#d96d49");skyGrad.addColorStop(1,"#f4b15a");
+  skyGrad.addColorStop(0,"#141b26");skyGrad.addColorStop(0.5,"#2b3a4a");skyGrad.addColorStop(0.82,"#6b4a3a");skyGrad.addColorStop(1,"#8a6748");
   sctx.fillStyle=skyGrad;sctx.fillRect(0,0,512,512);
   const skyTex=new THREE.CanvasTexture(skyCanvas);
   skyDome=new THREE.Mesh(new THREE.SphereGeometry(500,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,depthWrite:false}));
@@ -97,7 +97,7 @@ export function initEngine(canvas,opts){
   const sgeo=new THREE.BufferGeometry();const sv=[];
   for(let i=0;i<800;i++){const r=420,th=Math.random()*Math.PI*2,ph=Math.random()*Math.PI*0.45;sv.push(Math.cos(th)*Math.sin(ph)*r,Math.cos(ph)*r,Math.sin(th)*Math.sin(ph)*r);}
   sgeo.setAttribute("position",new THREE.Float32BufferAttribute(sv,3));
-  if(gfx!=="low"){ stars=new THREE.Points(sgeo,new THREE.PointsMaterial({color:0xffffff,size:1.2,transparent:true,opacity:0.95})); scene.add(stars); }
+  if(gfx!=="low"){ stars=new THREE.Points(sgeo,new THREE.PointsMaterial({color:0xdadfe4,size:0.7,transparent:true,opacity:0.75})); scene.add(stars); }
 
   // Ground
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),new THREE.MeshStandardMaterial({color:envMode==="jungle"?0x2e7d32:0x2a3142,roughness:1}));
@@ -127,29 +127,55 @@ export function initEngine(canvas,opts){
   } else {
     // === BUILDINGS MODE: shops, towers, bridges, asphalt roads, grass ===
     const asphalt = (() => {
-      const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+      const c = document.createElement("canvas"); c.width = 512; c.height = 512;
       const x = c.getContext("2d");
-      x.fillStyle = "#1f242c"; x.fillRect(0,0,256,256);
-      for (let i=0;i<3000;i++){
-        const g = 30 + Math.random()*30;
-        x.fillStyle = `rgba(${g},${g+2},${g+8},${0.25+Math.random()*0.3})`;
-        x.fillRect(Math.random()*256, Math.random()*256, 1.5, 1.5);
+      // Base dark asphalt
+      x.fillStyle = "#1b1e23"; x.fillRect(0,0,512,512);
+      // Fine grain noise (many small dots — reads as real asphalt at distance)
+      for (let i=0;i<12000;i++){
+        const g = 25 + Math.random()*35;
+        x.fillStyle = `rgba(${g},${g+2},${g+6},${0.25+Math.random()*0.35})`;
+        x.fillRect(Math.random()*512, Math.random()*512, 1.5, 1.5);
       }
-      // center dashed line
-      x.fillStyle = "rgba(250,204,21,0.85)";
-      for (let y=8; y<256; y+=40) x.fillRect(122, y, 12, 22);
+      // Tire wear — two darker bands along the road
+      x.fillStyle = "rgba(0,0,0,0.18)";
+      x.fillRect(140, 0, 50, 512);
+      x.fillRect(322, 0, 50, 512);
+      // Center yellow dashed line
+      x.fillStyle = "rgba(220,180,60,0.85)";
+      for (let y=0; y<512; y+=64) x.fillRect(250, y, 12, 40);
+      // Edge white lines
+      x.fillStyle = "rgba(210,210,210,0.55)";
+      x.fillRect(8, 0, 4, 512);
+      x.fillRect(500, 0, 4, 512);
+      // Occasional cracks / patches
+      for (let i=0;i<8;i++){
+        x.strokeStyle = `rgba(0,0,0,${0.3+Math.random()*0.3})`;
+        x.lineWidth = 1.5;
+        x.beginPath();
+        const cx = Math.random()*512, cy = Math.random()*512;
+        x.moveTo(cx, cy);
+        x.lineTo(cx + (Math.random()-0.5)*80, cy + (Math.random()-0.5)*80);
+        x.stroke();
+      }
       const t = new THREE.CanvasTexture(c);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(1, 40);  // 40 repeats along the 520m length so texture is visible
-      t.anisotropy = 4;
+      t.repeat.set(1, 12);  // 12 repeats along the road segment
+      t.anisotropy = 8;
+      t.colorSpace = THREE.SRGBColorSpace;
       return t;
     })();
-    const roadMat = new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.85, metalness: 0.15 });
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: asphalt,
+      roughness: gfx==="veryhigh" ? 0.32 : 0.85,   // wet sheen on veryhigh
+      metalness: gfx==="veryhigh" ? 0.55 : 0.15,
+      envMapIntensity: gfx==="veryhigh" ? 1.6 : 0.6
+    });
 
     // 4 radial asphalt roads
     for (let i=0;i<4;i++){
       const ang = (i/4)*Math.PI*2;
-      const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 460), roadMat);
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 460), roadMat);
       road.rotation.x = -Math.PI/2;
       road.rotation.z = ang;
       road.position.set(Math.sin(ang)*240, 0.02, -Math.cos(ang)*240);
@@ -209,10 +235,11 @@ export function initEngine(canvas,opts){
         // rooftop cap
         const cap = new THREE.Mesh(new THREE.BoxGeometry(w+1.2, 0.6, d+1.2), new THREE.MeshStandardMaterial({color:0x1f2937, roughness:.7}));
         cap.position.set(px, h+0.3, pz); scene.add(cap);
-        // glowing window band
-        if (gfx !== "low"){
-          const band = new THREE.Mesh(new THREE.BoxGeometry(w+0.1, 1.2, d+0.1), new THREE.MeshStandardMaterial({color:0xfff4cc, emissive:0xffe066, emissiveIntensity:0.7, transparent:true, opacity:.85}));
-          band.position.set(px, h*0.6, pz); scene.add(band);
+        // Realistic window grid texture instead of neon ring (only medium+)
+        if (gfx !== "low" && gfx !== "medium"){
+          // subtle warm interior light — very muted, no emissive
+          const band = new THREE.Mesh(new THREE.BoxGeometry(w+0.05, 0.8, d+0.05), new THREE.MeshStandardMaterial({color:0x9c8a6e, roughness:0.6, metalness:0.2}));
+          band.position.set(px, h*0.5, pz); scene.add(band);
         }
       }
     }
@@ -400,11 +427,11 @@ function loop(now){
     carState.springV+=((targetSpring-carState.springY)*k-carState.springV*damp)*dt;
     carState.springY+=carState.springV*dt;carState.y=1.35+carState.springY;
     carRig.position.set(carState.x,carState.y,carState.z);carRig.rotation.y=carState.heading;carRig.rotation.z=carState.springY*.45;
-    if(viewMode===0){camera.position.set(0,0.05,-0.2);camera.rotation.set(-0.02,0,0);}
+    if(viewMode===0){camera.position.set(0,0.02,-0.1);camera.rotation.set(-0.01,0,0);}
     else if(viewMode===1){camera.position.set(0,2.4,6.5);camera.rotation.set(-0.18,0,0);}
     else{camera.position.set(0,14,0.01);camera.rotation.set(-Math.PI/2,0,0);}
     camera.rotation.z=-lateralSpeed*.012;
-    camera.fov=72+Math.min(12,carState.speed*.25);camera.updateProjectionMatrix();
+    camera.fov=68+Math.min(10,carState.speed*.22);camera.updateProjectionMatrix();
     terrain.update(carState.x,carState.z,camera);
     traffic.update(dt,carState.x,carState.z);
     for(const c of coinPickups){

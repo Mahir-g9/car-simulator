@@ -1,4 +1,22 @@
-:root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#f97316;--danger:#ef4444;--info:#f97316;--gold:#facc15;--radius:12px;--tap:44px}
+:root{
+  --ease-out:cubic-bezier(0.16,1,0.3,1);
+  --ease-in-out:cubic-bezier(0.65,0,0.35,1);
+  --ease-spring:cubic-bezier(0.34,1.56,0.64,1);
+  --bg:#121417;
+  --panel:#191c20;
+  --panel2:#21262c;
+  --line:#2e343c;
+  --txt:#e4e7ea;
+  --sub:#8a95a1;
+  --accent:#c98a3e;
+  --accent-2:#4a7c82;
+  --accent-3:#7a6a9e;
+  --danger:#b04747;
+  --info:#4a7c82;
+  --gold:#c9a95c;
+  --radius:12px;
+  --tap:44px;
+}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);transition:background .3s ease,color .3s ease;font-family:system-ui,sans-serif;overflow:hidden}
 .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1;transition:background .3s ease;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y}
@@ -398,4 +416,223 @@ html[data-theme="light"] #__toast{ background:#fff; }
 @media (orientation:landscape){
   .preset-chips{max-height:80px;overflow-y:auto}
   .preset-chip{padding:4px 9px;font-size:11px}
+}
+
+/* ===== Motion UI Feedback: press physics on all buttons ===== */
+button {
+  transition: transform 450ms var(--ease-spring), background 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+button:active {
+  transform: scale(0.95);
+  transition: transform 100ms var(--ease-out);
+}
+button.primary:active { box-shadow: inset 0 2px 8px rgba(0,0,0,.35); }
+
+/* ===== Real Pedals (brake/gas/nitro) — drawn as pedals, not flat rectangles ===== */
+#pedals-zone { perspective: 400px; perspective-origin: 100% 100%; }
+.pedal-btn {
+  position: relative;
+  width: 108px; height: 82px;
+  border-radius: 14px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+  font-size: 13px; font-weight: 800; letter-spacing: 0.8px;
+  color: #f2f2f2;
+  border: none;
+  transform-style: preserve-3d;
+  transform-origin: bottom center;
+  transition: transform 320ms var(--ease-spring), box-shadow 180ms var(--ease-out), filter 160ms var(--ease-out);
+  overflow: hidden;
+}
+.pedal-btn .pedal-icon { font-size: 18px; opacity: .9; }
+.pedal-btn::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(255,255,255,.18), rgba(255,255,255,0) 60%),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.18) 0 2px, rgba(255,255,255,.04) 2px 5px);
+  pointer-events: none;
+  opacity: .55;
+}
+.pedal-btn::after {
+  content: "";
+  position: absolute; left: 8%; right: 8%; bottom: 6px; height: 5px;
+  border-radius: 3px;
+  background: rgba(0,0,0,.35);
+  box-shadow: 0 1px 0 rgba(255,255,255,.08) inset;
+  pointer-events: none;
+}
+
+#gas-btn {
+  background: linear-gradient(180deg, #2a5d3c 0%, #1e4229 55%, #162f1e 100%);
+  box-shadow:
+    0 6px 0 #0f2015,
+    0 10px 18px rgba(0,0,0,.45),
+    inset 0 1px 0 rgba(255,255,255,.15),
+    inset 0 -3px 6px rgba(0,0,0,.35);
+}
+#gas-btn.active {
+  filter: brightness(1.12);
+  transform: rotateX(9deg) translateY(3px) scale(0.98);
+  box-shadow:
+    0 2px 0 #0f2015,
+    0 4px 10px rgba(0,0,0,.45),
+    inset 0 2px 8px rgba(0,0,0,.4);
+}
+
+#brake-btn {
+  background: linear-gradient(180deg, #6e2a2a 0%, #521c1c 55%, #351010 100%);
+  box-shadow:
+    0 6px 0 #1f0808,
+    0 10px 18px rgba(0,0,0,.45),
+    inset 0 1px 0 rgba(255,255,255,.15),
+    inset 0 -3px 6px rgba(0,0,0,.35);
+}
+#brake-btn.active {
+  filter: brightness(1.12);
+  transform: rotateX(9deg) translateY(3px) scale(0.98);
+  box-shadow:
+    0 2px 0 #1f0808,
+    0 4px 10px rgba(0,0,0,.45),
+    inset 0 2px 8px rgba(0,0,0,.4);
+}
+
+.pedal-btn.nitro {
+  background: linear-gradient(180deg, #3a4468 0%, #262f4d 55%, #171d30 100%);
+  color: #c9d3ee;
+  box-shadow:
+    0 6px 0 #0e1320,
+    0 10px 18px rgba(0,0,0,.45),
+    inset 0 1px 0 rgba(255,255,255,.12),
+    inset 0 -3px 6px rgba(0,0,0,.35);
+}
+.pedal-btn.nitro.active {
+  filter: brightness(1.18);
+  color: #fff;
+  transform: rotateX(9deg) translateY(3px) scale(0.98);
+  box-shadow:
+    0 2px 0 #0e1320,
+    0 4px 10px rgba(0,0,0,.45),
+    inset 0 2px 8px rgba(0,0,0,.4);
+}
+
+/* ===== Real Steering Wheel — leather rim + 3 spokes + center hub ===== */
+#wheel-zone {
+  position: fixed; left: 22px; bottom: 22px;
+  width: 156px; height: 156px;
+  z-index: 25;
+  filter: drop-shadow(0 10px 18px rgba(0,0,0,.55));
+}
+#steering-wheel {
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  border: none;
+  position: relative;
+  transform: rotate(0deg);
+  will-change: transform;
+  background: transparent;
+  box-shadow: none;
+}
+/* Leather rim via SVG-like radial gradients + ring borders */
+#steering-wheel::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 56%, #1b1e22 57%, #101214 60%, #1b1e22 62%, #2a2f36 67%, #0d0f11 70%, transparent 71%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255,255,255,.05),
+    inset 0 -2px 12px rgba(0,0,0,.8),
+    inset 0 2px 12px rgba(255,255,255,.06);
+}
+/* 3 spokes — top-center, bottom-left, bottom-right */
+#steering-wheel::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background:
+    linear-gradient(180deg, #2a2f36 0%, #101214 100%) center top / 10% 42% no-repeat,
+    linear-gradient(180deg, #2a2f36 0%, #101214 100%) 22% 78% / 10% 32% no-repeat,
+    linear-gradient(180deg, #2a2f36 0%, #101214 100%) 78% 78% / 10% 32% no-repeat;
+  transform-origin: center;
+}
+/* Center hub — rubberized disk with 3-spoke cutout and horn badge */
+#steering-wheel > .hub {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 34%; height: 34%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 45% 35%, #2f353d 0%, #181c21 60%, #0b0d0f 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255,255,255,.08),
+    inset 0 -3px 6px rgba(0,0,0,.6),
+    0 2px 6px rgba(0,0,0,.6);
+  display: grid; place-items: center;
+  color: #a8b2bd; font-size: 14px;
+  border: 1px solid #262b31;
+}
+#steering-wheel > .hub::before {
+  content: "";
+  width: 40%; height: 40%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #3d434b, #111418);
+  border: 1px solid #2e3339;
+}
+#wheel-triangle {
+  position: absolute; top: -10px; left: 50%;
+  transform: translateX(-50%);
+  width: 0; height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-bottom: 14px solid #c98a3e; /* muted amber, not bright red */
+  filter: drop-shadow(0 0 4px rgba(201,138,62,.6));
+}
+
+/* ===== HUD restyle — muted dark glass, no glow ===== */
+.hud-card {
+  background: rgba(18, 20, 23, 0.78);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  display: flex; align-items: center; gap: 6px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter: blur(8px);
+}
+#nitro-wrap { background: rgba(18, 20, 23, 0.85); border-radius: 12px; }
+#nitro-fill { background: linear-gradient(90deg, #4a7c82, #c98a3e); }
+#coin-hud i { color: #c9a95c; }
+
+/* Minimap: darker glass, no glow */
+#minimap {
+  border: 1.5px solid rgba(255,255,255,.12);
+  background: rgba(12, 14, 17, .72);
+  box-shadow: 0 6px 16px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+/* Pause menu styling */
+#pause-menu {
+  background: rgba(10, 12, 14, .94);
+  backdrop-filter: blur(10px);
+}
+#pause-menu button {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--txt);
+  border-radius: 12px;
+  padding: 14px 22px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  box-shadow: 0 4px 12px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06);
+}
+#pause-menu button.warn { background: var(--danger); border-color: transparent; color: #fff; }
+
+/* Reduced motion from motion-ui-feedback.md */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
