@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 let renderer, scene, camera, carGroup, wheels = [], pmrem, envTex;
-let orbit = { yaw: 0.6, target: 0.6, pitch: 0.35, dragging: false, lastX: 0 };
+let carState = { yaw: 0.6, targetYaw: 0.6, x: 0, targetX: 0, z: 0, targetZ: 0, dragging: false, lastX: 0, lastY: 0 };
 let raf = null, mounted = false;
 
 export function mountGarage(canvas, carDef, options = {}) {
@@ -45,20 +45,35 @@ export function mountGarage(canvas, carDef, options = {}) {
   carGroup = buildCar(carDef);
   carGroup.position.set(0, 0.02, 0);
   scene.add(carGroup);
+  // Reset drag state so a fresh car starts centered
+  carState.x = 0; carState.targetX = 0;
+  carState.z = 0; carState.targetZ = 0;
+  carState.yaw = 0.6; carState.targetYaw = 0.6;
+  carState.dragging = false;
 
-  // Controls: drag to orbit
+  // Controls: drag rotates the CAR and slides it with the finger
   const onDown = (e) => {
-    orbit.dragging = true;
-    orbit.lastX = e.clientX;
+    carState.dragging = true;
+    carState.lastX = e.clientX;
+    carState.lastY = e.clientY;
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
   };
   const onMove = (e) => {
-    if (!orbit.dragging) return;
-    const dx = e.clientX - orbit.lastX;
-    orbit.lastX = e.clientX;
-    orbit.target += dx * 0.012;
+    if (!carState.dragging) return;
+    const dx = e.clientX - carState.lastX;
+    const dy = e.clientY - carState.lastY;
+    carState.lastX = e.clientX;
+    carState.lastY = e.clientY;
+    // Rotate the car (horizontal drag)
+    carState.targetYaw += dx * 0.012;
+    // Slide the car on the floor (vertical + horizontal drag)
+    carState.targetX += dx * 0.005;
+    carState.targetZ += dy * 0.005;
+    // Clamp so it does not leave the garage floor
+    carState.targetX = Math.max(-3.5, Math.min(3.5, carState.targetX));
+    carState.targetZ = Math.max(-3.5, Math.min(3.5, carState.targetZ));
   };
-  const onUp = () => { orbit.dragging = false; };
+  const onUp = () => { carState.dragging = false; };
 
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
@@ -76,17 +91,17 @@ export function mountGarage(canvas, carDef, options = {}) {
       last = now;
       if (!mounted) return;
 
-      // Smooth orbit
-      orbit.yaw += (orbit.target - orbit.yaw) * Math.min(1, dt * 6);
-      if (!orbit.dragging) orbit.target += dt * 0.15;
+      // Smooth car transform (drag-driven) with gentle idle spin
+      carState.yaw += (carState.targetYaw - carState.yaw) * Math.min(1, dt * 8);
+      carState.x += (carState.targetX - carState.x) * Math.min(1, dt * 8);
+      carState.z += (carState.targetZ - carState.z) * Math.min(1, dt * 8);
+      if (!carState.dragging) carState.targetYaw += dt * 0.15;
 
-      const r = 7.5, h = 2.4;
-      camera.position.set(Math.sin(orbit.yaw) * r, h, Math.cos(orbit.yaw) * r);
-      camera.lookAt(0, 0.95, 0);
-
-      // Wheel spin + subtle idle bounce
+      // Camera stays fixed; the CAR rotates + slides
       const t = now * 0.001;
-      carGroup.position.y = 0.02 + Math.sin(t * 1.5) * 0.008;
+      carGroup.position.set(carState.x, 0.02 + Math.sin(t * 1.5) * 0.008, carState.z);
+      carGroup.rotation.y = carState.yaw;
+
       for (const w of wheels) w.rotation.x += dt * 0.4;
 
       // Update canvas size if changed
