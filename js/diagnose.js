@@ -84,7 +84,8 @@ function openDiagnostics(){
     <button id="__diag-close" style="float:right;background:#f97316;color:#1a0f04;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer">Close</button>
 
     <h3 style="color:#f97316;margin:16px 0 6px">Errors (${errors.length})</h3>
-    <div style="background:#151d1f;border:1px solid #29383a;border-radius:8px;padding:8px;max-height:160px;overflow:auto">${errList}</div>
+    <button id="__diag-copy-errs" style="margin-bottom:6px;padding:6px 12px;background:#f97316;color:#1a0f04;border:none;border-radius:6px;font-weight:700;cursor:pointer;font-size:11px">📋 Copy all errors</button>
+    <div id="__diag-err-list" style="background:#151d1f;border:1px solid #29383a;border-radius:8px;padding:8px;max-height:160px;overflow:auto">${errList}</div>
 
     <h3 style="color:#f97316;margin:16px 0 6px">Button handlers</h3>
     <div style="background:#151d1f;border:1px solid #29383a;border-radius:8px;padding:8px">${boundList}</div>
@@ -98,6 +99,35 @@ function openDiagnostics(){
   document.body.appendChild(panel);
 
   panel.querySelector("#__diag-close").addEventListener("click", () => panel.remove());
+
+  panel.querySelector("#__diag-copy-errs").addEventListener("click", () => {
+    const txt = errors.length === 0 ? "No errors" : errors.map(e => e.time + " — " + e.msg).join("\n") + "\n\nUserAgent: " + navigator.userAgent + "\nVersion: " + APP_VERSION + " (" + APP_BUILD + ")";
+    const btn = panel.querySelector("#__diag-copy-errs");
+    const showCopied = () => {
+      btn.textContent = "✓ Copied!";
+      setTimeout(()=>{btn.textContent="📋 Copy all errors";}, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(showCopied).catch(() => {
+        // fallback: select textarea
+        const ta = document.createElement("textarea");
+        ta.value = txt;
+        ta.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100px;z-index:99999";
+        document.body.appendChild(ta);
+        ta.select();
+        try{document.execCommand("copy");showCopied();}catch(_){alert("Copy manually: " + txt);}
+        ta.remove();
+      });
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      ta.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100px;z-index:99999";
+      document.body.appendChild(ta);
+      ta.select();
+      try{document.execCommand("copy");showCopied();}catch(_){}
+      ta.remove();
+    }
+  });
   panel.querySelector("#__diag-force").addEventListener("click", () => {
     document.querySelectorAll(".screen").forEach(s => {
       s.classList.add("active");
