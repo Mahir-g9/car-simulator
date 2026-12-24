@@ -56,3 +56,14 @@ export async function fetchRoadsAround(lat,lng,radius=800){
   const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:q});
   return await r.json();
 }
+
+export function setViewTo(lat, lng, zoom=17){
+  if(!map) return;
+  try { map.setView([lat, lng], zoom, { animate: false }); } catch(_){}
+  // Drop a marker at current position so user sees "you are here"
+  if(startMarker) map.removeLayer(startMarker);
+  startMarker = L.marker([lat, lng]).addTo(map).bindPopup("You are here").openPopup();
+  startLatLng = { lat, lng };
+  // Clear end marker if present
+  if(endMarker){ map.removeLayer(endMarker); endMarker = null; endLatLng = null; }
+}

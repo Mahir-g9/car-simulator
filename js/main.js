@@ -304,7 +304,9 @@ function setupNewMap(){
   const gfxSel=document.getElementById("gfx-mode");
   const brightEl=document.getElementById("brightness");
   const todSel=document.getElementById("time-of-day");
-  // Preload last used map settings
+  setTimeout(()=>initMap("map",modeSel.value,p=>{newMapPick=p;}),60);
+
+  // Preload last map settings + position
   (async ()=>{
     try{
       const id=await getLastMapId();
@@ -316,11 +318,26 @@ function setupNewMap(){
         if(m.gfx && gfxSel) gfxSel.value=m.gfx;
         if(m.brightness && brightEl) brightEl.value=m.brightness;
         if(m.timeOfDay!==undefined && todSel) todSel.value=m.timeOfDay;
-        __toast("Loaded last map settings — tap Save & Play to resume, or pick new start");
+        // Try to restore saved position as current start
+        const saved = await getPos(m.id);
+        if(saved && saved.x!==undefined){
+          // Convert world x/z back to lat/lng
+          const originLat = m.start[0], originLng = m.start[1];
+          const R = 6378137;
+          const lat = originLat - (saved.z / R) * 180 / Math.PI;
+          const lng = originLng + (saved.x / (R * Math.cos(originLat * Math.PI / 180))) * 180 / Math.PI;
+          const mapsMod = await import("./maps.js");
+          if(mapsMod.setViewTo) setTimeout(()=>mapsMod.setViewTo(lat, lng, 17), 200);
+          __toast("Loaded your last position — tap Save & Play to apply settings");
+        } else if(m.start){
+          const mapsMod = await import("./maps.js");
+          if(mapsMod.setViewTo) setTimeout(()=>mapsMod.setViewTo(m.start[0], m.start[1], 16), 200);
+          __toast("Loaded last map — tap Save & Play to resume");
+        }
       }
-    }catch(_){}
+    }catch(err){ console.warn("preload failed", err); }
   })();
-  setTimeout(()=>initMap("map",modeSel.value,p=>{newMapPick=p;}),60);
+
   let t=null;
   modeSel.onchange=()=>{
     if(t)clearTimeout(t);
@@ -341,7 +358,28 @@ if(savePlay){
     const todEl=document.getElementById("time-of-day");
     const timeOfDay=todEl?parseFloat(todEl.value):0.5;
     const pick=getPick();
-    if(!pick.start){__toast("Pick a start point on the map");return;}
+
+    // If no pick but we're returning from pause (have a last map), just update last map in place
+    if(!pick.start){
+      const lastId = await getLastMapId();
+      if(lastId){
+        const maps = await listMaps();
+        const m = maps.find(x=>x.id===lastId);
+        if(m){
+          m.gfx = gfx;
+          m.env = env;
+          m.brightness = brightness;
+          m.timeOfDay = timeOfDay;
+          await saveMap(m);
+          __toast("Settings updated — resuming...");
+          startGame(lastId);
+          return;
+        }
+      }
+      __toast("Pick a start point on the map");
+      return;
+    }
+
     const id="map_"+Date.now();
     const entry={
       id,
@@ -355,274 +393,6 @@ if(savePlay){
     startGame(id);
   });
 }
-
-
-// ===== MINIMAP =====
-let minimapCtx = null, minimapLast = {x:0, z:0, heading:0};
-function initMinimap(){
-  const c = document.getElementById("minimap");
-  if(!c) return;
-  minimapCtx = c.getContext("2d");
-  window.__updateMinimap = (x,z,heading)=>{
-    minimapLast.x=x; minimapLast.z=z; minimapLast.heading=heading;
-    drawMinimap();
-  };
-}
-function drawMinimap(){
-  if(!minimapCtx) return;
-  const c = document.getElementById("minimap");
-  const w = c.width, h = c.height, cx = w/2, cy = h/2;
-  const scale = 0.6; // pixels per world meter
-  minimapCtx.clearRect(0,0,w,h);
-  // background
-  minimapCtx.fillStyle = "rgba(20,30,34,.85)";
-  minimapCtx.beginPath(); minimapCtx.arc(cx,cy,cx-2,0,Math.PI*2); minimapCtx.fill();
-  minimapCtx.save();
-  // circular clip
-  minimapCtx.beginPath(); minimapCtx.arc(cx,cy,cx-2,0,Math.PI*2); minimapCtx.clip();
-  // grid
-  minimapCtx.strokeStyle = "rgba(255,255,255,.06)";
-  minimapCtx.lineWidth = 1;
-  const step = 40;
-  const offX = ((minimapLast.x*scale)%step+step)%step;
-  const offZ = ((minimapLast.z*scale)%step+step)%step;
-  for(let i=-step;i<w+step;i+=step){
-    minimapCtx.beginPath(); minimapCtx.moveTo(i-offX,0); minimapCtx.lineTo(i-offX,h); minimapCtx.stroke();
-    minimapCtx.beginPath(); minimapCtx.moveTo(0,i-offZ); minimapCtx.lineTo(w,i-offZ); minimapCtx.stroke();
-  }
-  // coins (yellow dots) within radar range
-  if(engine.getCoinPickups){
-    for(const coin of engine.getCoinPickups()){
-      if(coin.userData.collected) continue;
-      const dx = (coin.position.x - minimapLast.x)*scale;
-      const dz = (coin.position.z - minimapLast.z)*scale;
-      if(Math.hypot(dx,dz) > cx) continue;
-      minimapCtx.fillStyle = "#facc15";
-      minimapCtx.beginPath(); minimapCtx.arc(cx+dx, cy+dz, 2.5, 0, Math.PI*2); minimapCtx.fill();
-    }
-  }
-  minimapCtx.restore();
-  // car arrow at center pointing up by heading
-  minimapCtx.save();
-  minimapCtx.translate(cx,cy);
-  minimapCtx.rotate(-minimapLast.heading + Math.PI);
-  minimapCtx.fillStyle = "#f97316";
-  minimapCtx.beginPath();
-  minimapCtx.moveTo(0,-10); minimapCtx.lineTo(6,8); minimapCtx.lineTo(0,4); minimapCtx.lineTo(-6,8); minimapCtx.closePath();
-  minimapCtx.fill();
-  minimapCtx.restore();
-  // border ring
-  minimapCtx.strokeStyle = "rgba(255,255,255,.35)";
-  minimapCtx.lineWidth = 2;
-  minimapCtx.beginPath(); minimapCtx.arc(cx,cy,cx-2,0,Math.PI*2); minimapCtx.stroke();
-}
-
-
-// ===== Remember last map so settings can preload =====
-async function getLastMapId(){ return await getMeta("lastMapId", null); }
-async function setLastMapId(id){ await setMeta("lastMapId", id); }
-
-async function startGame(id){
-  const maps=await listMaps();
-  const m=maps.find(x=>x.id===id);
-  if(!m)return;
-  currentMapId=id;
-  await setLastMapId(id);
-  show("game");
-  const canvas=document.getElementById("game-canvas");
-  const saved=await getPos(id);
-  const start=m.start;
-  const specs=getCarStats(currentCar,upgrades[currentCar]||{});
-  const opts={
-    gfx:m.gfx,
-    envMode:m.env,
-    brightness:m.brightness,
-    originLat:start[0],
-    originLng:start[1],
-    specs,
-    saveCb:(pos)=>savePos(id,pos),
-    timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,
-    viewMode:currentViewMode,
-    onCoin:window.__updateCoins,
-    onNitro:window.__updateNitro
-  };
-  if(saved){
-    opts.startX=saved.x;
-    opts.startZ=saved.z;
-    opts.startHeading=saved.heading||0;
-  }
-  engine.initEngine(canvas,opts);
-  engine.setDriving(true);
-  setupDriveControls();
-  initMinimap();
-  setTimeout(()=>{try{engine.resize();}catch(_){}},80);
-  setTimeout(()=>{try{engine.resize();}catch(_){}},300);
-  if(!document.fullscreenElement)requestFSAndRotate();
-}
-
-let controlsBound=false;
-let wheelAngle=0;
-let dragging=false;
-let lastPointerAngle=0;
-function setupDriveControls(){
-  if(controlsBound)return;
-  controlsBound=true;
-  const wheelEl=document.getElementById("steering-wheel");
-  const getAng=(el,x,y)=>{
-    const r=el.getBoundingClientRect();
-    return Math.atan2(y-(r.top+r.height/2),x-(r.left+r.width/2))*180/Math.PI;
-  };
-  wheelEl.addEventListener("pointerdown",e=>{
-    e.preventDefault();
-    dragging=true;
-    wheelEl.setPointerCapture(e.pointerId);
-    lastPointerAngle=getAng(wheelEl,e.clientX,e.clientY);
-  });
-  wheelEl.addEventListener("pointermove",e=>{
-    if(!dragging)return;
-    const a=getAng(wheelEl,e.clientX,e.clientY);
-    let d=a-lastPointerAngle;
-    if(d>180)d-=360;
-    if(d<-180)d+=360;
-    lastPointerAngle=a;
-    wheelAngle=Math.max(-135,Math.min(135,wheelAngle+d));
-    wheelEl.style.transform="rotate("+wheelAngle+"deg)";
-    engine.setSteer(wheelAngle);
-  });
-  const rel=()=>{dragging=false;};
-  wheelEl.addEventListener("pointerup",rel);
-  wheelEl.addEventListener("pointercancel",rel);
-  const gasBtn=document.getElementById("gas-btn");
-  const brakeBtn=document.getElementById("brake-btn");
-  gasBtn.addEventListener("pointerdown",e=>{e.preventDefault();engine.setGas(true);gasBtn.classList.add("active");});
-  gasBtn.addEventListener("pointerup",()=>{engine.setGas(false);gasBtn.classList.remove("active");});
-  gasBtn.addEventListener("pointercancel",()=>{engine.setGas(false);gasBtn.classList.remove("active");});
-  brakeBtn.addEventListener("pointerdown",e=>{e.preventDefault();engine.setBrake(true);brakeBtn.classList.add("active");});
-  brakeBtn.addEventListener("pointerup",()=>{engine.setBrake(false);brakeBtn.classList.remove("active");});
-  brakeBtn.addEventListener("pointercancel",()=>{engine.setBrake(false);brakeBtn.classList.remove("active");});
-  setInterval(()=>{
-    if(!dragging){
-      const rs=240;
-      if(Math.abs(wheelAngle)<rs*.03)wheelAngle=0;
-      else wheelAngle-=Math.sign(wheelAngle)*rs*.03;
-      wheelEl.style.transform="rotate("+wheelAngle+"deg)";
-      engine.setSteer(wheelAngle);
-    }
-  },30);
-}
-
-window.__updateCoins=(n)=>{
-  gameCoins=n;
-  const el=document.getElementById("coin-game-count");
-  if(el)el.textContent=n;
-};
-window.__updateNitro=(v)=>{
-  const el=document.getElementById("nitro-fill");
-  if(el)el.style.width=Math.round(v*100)+"%";
-};
-
-const viewBtn=document.getElementById("view-btn");
-if(viewBtn){
-  markBound("view-btn");
-  viewBtn.addEventListener("click",()=>{
-    currentViewMode=engine.toggleView();
-    const i=viewBtn.querySelector("i");
-    if(i){
-      i.className=currentViewMode===0?"fa-solid fa-eye":currentViewMode===1?"fa-solid fa-car":"fa-solid fa-satellite-dish";
-    }
-  });
-}
-
-const nitroBtn=document.getElementById("nitro-btn");
-if(nitroBtn){
-  markBound("nitro-btn");
-  const down=(e)=>{e.preventDefault();engine.setNitro(true);nitroBtn.classList.add("active");};
-  const up=()=>{engine.setNitro(false);nitroBtn.classList.remove("active");};
-  nitroBtn.addEventListener("pointerdown",down);
-  nitroBtn.addEventListener("pointerup",up);
-  nitroBtn.addEventListener("pointercancel",up);
-  nitroBtn.addEventListener("pointerleave",up);
-}
-window.addEventListener("keydown",e=>{if(e.code==="ShiftLeft"||e.code==="ShiftRight")engine.setNitro(true);});
-window.addEventListener("keyup",e=>{if(e.code==="ShiftLeft"||e.code==="ShiftRight")engine.setNitro(false);});
-
-const carPicker=document.getElementById("car-picker");
-const changeCarBtn=document.getElementById("change-car-btn");
-if(changeCarBtn){
-  markBound("change-car-btn");
-  changeCarBtn.addEventListener("click",()=>{
-    const list=document.getElementById("car-picker-list");
-    list.innerHTML="";
-    for(const id of Object.keys(CAR_CATALOG)){
-      const c=CAR_CATALOG[id];
-      const btn=document.createElement("button");
-      btn.textContent=c.name;
-      btn.className=id===currentCar?"primary":"";
-      btn.addEventListener("click",async()=>{
-        currentCar=id;
-        await setMeta("currentCar",id);
-        carPicker.classList.add("hidden");
-        document.getElementById("pause-menu").classList.add("hidden");
-        const st=engine.getCarState();
-        const specs=getCarStats(currentCar,upgrades[currentCar]||{});
-        const maps=await listMaps();
-        const m=maps.find(x=>x.id===currentMapId);
-        if(m){
-          engine.initEngine(document.getElementById("game-canvas"),{
-            gfx:m.gfx,
-            envMode:m.env,
-            brightness:m.brightness,
-            originLat:m.start[0],
-            originLng:m.start[1],
-            specs,
-            saveCb:(pos)=>savePos(currentMapId,pos),
-            startX:st.x,
-            startZ:st.z,
-            startHeading:st.heading,
-            viewMode:currentViewMode,
-            timeOfDay:m.timeOfDay!==undefined?m.timeOfDay:0.5,
-            onCoin:window.__updateCoins,
-            onNitro:window.__updateNitro
-          });
-          engine.setDriving(true);
-        }
-      });
-      list.appendChild(btn);
-    }
-    document.getElementById("pause-menu").classList.add("hidden");
-    carPicker.classList.remove("hidden");
-  });
-}
-const pickerClose=document.getElementById("car-picker-close");
-if(pickerClose){
-  markBound("car-picker-close");
-  pickerClose.addEventListener("click",()=>{
-    carPicker.classList.add("hidden");
-    document.getElementById("pause-menu").classList.remove("hidden");
-  });
-}
-
-window.addEventListener("resize",()=>engine.resize());
-
-const __mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: light)"):null;
-function __applyTheme(isLight){
-  document.documentElement.dataset.theme=isLight?"light":"dark";
-}
-if(__mq){
-  __applyTheme(__mq.matches);
-  if(__mq.addEventListener)__mq.addEventListener("change",e=>__applyTheme(e.matches));
-  else if(__mq.addListener)__mq.addListener(e=>__applyTheme(e.matches));
-}else{
-  __applyTheme(false);
-}
-
-window.addEventListener("load",()=>{
-  try{
-    if(!document.querySelector(".screen.active"))show("menu");
-  }catch(err){
-    recordError("init: "+err.message);
-  }
-});
 
 loadMeta().then(()=>show("menu")).catch(err=>{
   recordError("loadMeta: "+err.message);
