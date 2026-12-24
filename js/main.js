@@ -394,6 +394,60 @@ if(savePlay){
   });
 }
 
+
+// ===== Location search (Nominatim) + preset chips =====
+let __lastSearchTime = 0;
+async function doMapSearch(query){
+  query = (query||"").trim();
+  if(!query) return;
+  const now = Date.now();
+  if(now - __lastSearchTime < 1100){
+    __toast("Please wait a moment before searching again");
+    return;
+  }
+  __lastSearchTime = now;
+  __toast("Searching for \"" + query + "\"...");
+  try{
+    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(query);
+    const r = await fetch(url, {headers: {"Accept-Language": navigator.language || "en"}});
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const results = await r.json();
+    if(!results || results.length === 0){
+      __toast("Not found: " + query);
+      return;
+    }
+    const hit = results[0];
+    const lat = parseFloat(hit.lat);
+    const lng = parseFloat(hit.lon);
+    setViewTo(lat, lng, 14);
+    __toast("Found: " + (hit.display_name || query).slice(0, 60));
+  }catch(err){
+    console.error("search err", err);
+    __toast("Search failed — check internet");
+  }
+}
+const mapSearchInput = document.getElementById("map-search-input");
+const mapSearchBtn = document.getElementById("map-search-btn");
+if(mapSearchInput && mapSearchBtn){
+  markBound("map-search-input");
+  markBound("map-search-btn");
+  mapSearchBtn.addEventListener("click", () => doMapSearch(mapSearchInput.value));
+  mapSearchInput.addEventListener("keydown", (e) => {
+    if(e.key === "Enter"){ e.preventDefault(); doMapSearch(mapSearchInput.value); }
+  });
+}
+document.querySelectorAll(".preset-chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const lat = parseFloat(btn.dataset.lat);
+    const lng = parseFloat(btn.dataset.lng);
+    const zoom = parseFloat(btn.dataset.zoom || "14");
+    if(!isNaN(lat) && !isNaN(lng)){
+      setViewTo(lat, lng, zoom);
+      __toast("Jumped to " + btn.textContent.trim());
+    }
+  });
+});
+
 loadMeta().then(()=>show("menu")).catch(err=>{
   recordError("loadMeta: "+err.message);
   show("menu");

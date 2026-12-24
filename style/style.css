@@ -386,3 +386,16 @@ html[data-theme="light"] #__toast{ background:#fff; }
 
 #minimap{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(14,20,22,.65);backdrop-filter:blur(6px);z-index:24;pointer-events:none;box-shadow:0 4px 20px rgba(0,0,0,.5)}
 @media (orientation: landscape){ #minimap{width:110px;height:110px;bottom:14px} }
+
+/* Search bar + preset chips for New Map screen */
+.map-search-bar{display:flex;gap:8px;width:min(520px,92vw);flex-shrink:0}
+#map-search-input{flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;outline:none}
+#map-search-input:focus{border-color:var(--accent)}
+#map-search-btn{background:var(--accent);color:#1a0f04;border:none;border-radius:10px;padding:0 16px;min-width:44px;min-height:44px;cursor:pointer;font-size:16px}
+.preset-chips{display:flex;gap:6px;flex-wrap:wrap;width:min(520px,92vw);justify-content:center;flex-shrink:0}
+.preset-chip{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;min-height:36px;transition:all .15s}
+.preset-chip:active{background:var(--accent);color:#1a0f04;transform:scale(.96)}
+@media (orientation:landscape){
+  .preset-chips{max-height:80px;overflow-y:auto}
+  .preset-chip{padding:4px 9px;font-size:11px}
+}
