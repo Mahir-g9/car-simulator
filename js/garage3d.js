@@ -513,3 +513,23 @@ function buildCar(carDef) {
 
   return g;
 }
+
+// React to system theme in 3D garage
+try {
+  const mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  const apply = (light) => {
+    if (!scene) return;
+    const bg = light ? 0xf4f6f7 : 0x0e1416;
+    if (scene.background && scene.background.setHex) scene.background.setHex(bg);
+    const floor = scene.getObjectByName("floor");
+    if (floor && floor.material) {
+      floor.material.color.setHex(light ? 0xd7dee1 : 0x1a1f2b);
+      floor.material.roughness = light ? 0.5 : 0.28;
+    }
+  };
+  if (mq) {
+    apply(mq.matches);
+    mq.addEventListener ? mq.addEventListener("change", e => apply(e.matches))
+                        : mq.addListener && mq.addListener(e => apply(e.matches));
+  }
+} catch(_){}

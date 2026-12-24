@@ -1,7 +1,7 @@
 :root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#f97316;--danger:#ef4444;--info:#f97316;--gold:#facc15;--radius:12px;--tap:44px}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;overflow:hidden}
-.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);transition:background .3s ease,color .3s ease;font-family:system-ui,sans-serif;overflow:hidden}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1;transition:background .3s ease;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .screen.active{display:flex}
 .hidden{display:none!important}
 h1{margin:0;font-size:34px;letter-spacing:.5px}
@@ -128,3 +128,37 @@ html,body{overscroll-behavior:none}
   .scroll-inner{gap:8px}
   #new-map-screen .big{width:min(300px,80vw);padding:10px;font-size:14px}
 }
+
+/* ===== Auto Light Mode (follows system prefers-color-scheme) ===== */
+html[data-theme="light"]{
+  --bg:#f4f6f7;
+  --panel:#ffffff;
+  --panel2:#eef1f3;
+  --line:#d7dee1;
+  --txt:#1a2225;
+  --sub:#5b6b6e;
+  --accent:#ea580c;
+  --accent-2:#0e8a8a;
+  --accent-3:#7c3aed;
+  --danger:#dc2626;
+  --info:#0e8a8a;
+  --gold:#d97706;
+}
+html[data-theme="light"] body{ background:#f4f6f7; color:#1a2225; }
+html[data-theme="light"] .screen{ background:#f4f6f7; }
+html[data-theme="light"] .garage-top{ background:rgba(255,255,255,.78); border-bottom-color:rgba(215,222,225,.6); }
+html[data-theme="light"] .garage-footer{ background:rgba(255,255,255,.82); border-top-color:rgba(215,222,225,.6); }
+html[data-theme="light"] .coin-pill{ background:rgba(238,241,243,.9); }
+html[data-theme="light"] .car-card{ background:rgba(255,255,255,.88); }
+html[data-theme="light"] .spec-chip{ background:rgba(238,241,243,.85); }
+html[data-theme="light"] .hud-card{ background:rgba(255,255,255,.78); border-color:rgba(0,0,0,.08); color:#1a2225; }
+html[data-theme="light"] #nitro-wrap{ background:rgba(255,255,255,.78); }
+html[data-theme="light"] .upgrade-panel{ background:rgba(244,246,247,.97); }
+html[data-theme="light"] .kebab-menu{ background:#ffffff; }
+html[data-theme="light"] #car-picker{ background:rgba(244,246,247,.95); }
+html[data-theme="light"] #pause-menu{ background:rgba(244,246,247,.92); }
+html[data-theme="light"] #wheel-zone #steering-wheel{ border-color:#1a2225; box-shadow:0 0 0 2px rgba(0,0,0,.15); }
+html[data-theme="light"] #wheel-triangle{ border-bottom-color:#dc2626; }
+html[data-theme="light"] #garage-car-name{ text-shadow:0 2px 8px rgba(255,255,255,.8); }
+html[data-theme="light"] .rotate-card{ background:#fff; }
+html[data-theme="light"] #__toast{ background:#fff; }
