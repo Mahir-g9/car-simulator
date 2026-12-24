@@ -91,6 +91,7 @@ function openDiagnostics(){
     <div style="background:#151d1f;border:1px solid #29383a;border-radius:8px;padding:8px">${boundList}</div>
 
     <h3 style="color:#f97316;margin:16px 0 6px">Quick actions</h3>
+    <button id="__diag-install" style="display:block;width:100%;padding:10px;margin:4px 0;background:#22c55e;color:#06130a;border:none;border-radius:8px;font-weight:700;cursor:pointer">📲 Install app (PWA)</button>
     <button id="__diag-force" style="display:block;width:100%;padding:10px;margin:4px 0;background:#16a3a3;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Force-show each screen</button>
     <button id="__diag-reload" style="display:block;width:100%;padding:10px;margin:4px 0;background:#8b5cf6;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Hard reload (clear cache)</button>
     <button id="__diag-fresh" style="display:block;width:100%;padding:10px;margin:4px 0;background:#facc15;color:#1a0f04;border:none;border-radius:8px;font-weight:700;cursor:pointer">⚡ Force fresh load (bypass HTML cache)</button>
@@ -129,6 +130,22 @@ function openDiagnostics(){
       ta.remove();
     }
   });
+  const installBtn = panel.querySelector("#__diag-install");
+  if (installBtn) {
+    if (window.__deferredInstallPrompt) {
+      installBtn.addEventListener("click", async () => {
+        window.__deferredInstallPrompt.prompt();
+        const choice = await window.__deferredInstallPrompt.userChoice;
+        installBtn.textContent = choice.outcome === "accepted" ? "✓ Install accepted" : "✗ Cancelled";
+        window.__deferredInstallPrompt = null;
+      });
+    } else {
+      installBtn.textContent = "📲 Install (use browser menu → Install)";
+      installBtn.addEventListener("click", () => {
+        alert("Your browser doesn't support auto-install. Use the browser menu (⋮) → \"Install app\" or \"Add to Home screen\".");
+      });
+    }
+  }
   panel.querySelector("#__diag-force").addEventListener("click", () => {
     document.querySelectorAll(".screen").forEach(s => {
       s.classList.add("active");

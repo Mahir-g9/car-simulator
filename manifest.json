@@ -1,0 +1,15 @@
+{
+  "name": "Car Simulator — HTML Edition",
+  "short_name": "CarSim",
+  "description": "3D car simulator with real maps, drift physics, and infinite chunks.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e1416",
+  "theme_color": "#f97316",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
