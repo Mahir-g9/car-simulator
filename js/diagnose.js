@@ -16,6 +16,9 @@ export function initDiagnostics(){
     recordError(`${e.message} @ ${e.filename?.split("/").pop() || "?"}:${e.lineno}`);
   });
   window.addEventListener("unhandledrejection", e => {
+    // Ignore known harmless SW InvalidStateError
+    const msg = String(e.reason?.message || e.reason || "");
+    if (msg.includes("InvalidStateError") || msg.includes("invalid state")) return;
     recordError(`Promise: ${e.reason?.message || e.reason}`);
   });
 

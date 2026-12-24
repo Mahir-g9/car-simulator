@@ -1,17 +1,15 @@
-// SW v8 — one-time self-unregister + clear caches, then re-register fresh via page
-self.addEventListener("install", (e) => {
-  self.skipWaiting();
-});
+// SW v9 — pass-through, no aggressive caching
+self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.map(k => caches.delete(k)));
-    await self.registration.unregister();
-    const clients = await self.clients.matchAll({ type: "window" });
-    clients.forEach(c => c.navigate(c.url));
+    await self.clients.claim();
   })());
 });
 self.addEventListener("fetch", (e) => {
-  // No caching — network only
-  e.respondWith(fetch(e.request).catch(() => new Response("Offline", { status: 503 })));
+  // Network-first, fallback to cache only if offline
+  e.respondWith(
+    fetch(e.request).catch(() => caches.match(e.request))
+  );
 });
