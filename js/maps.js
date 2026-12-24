@@ -1,0 +1,28 @@
+let map=null, startMarker=null, endMarker=null, startLatLng=null, endLatLng=null, onPick=null;
+export function initMap(container, mode, pickCallback){
+  if(map){map.remove();}
+  map=L.map(container).setView([24.7471,90.4203],14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OSM"}).addTo(map);
+  onPick=pickCallback;
+  map.on("click",(e)=>{
+    if(mode==="manual"){
+      if(!startLatLng){startLatLng=e.latlng;startMarker=L.marker(e.latlng).addTo(map).bindPopup("Start").openPopup();}
+      else if(!endLatLng){endLatLng=e.latlng;endMarker=L.marker(e.latlng).addTo(map).bindPopup("End");}
+      else{map.removeLayer(startMarker);map.removeLayer(endMarker);startLatLng=e.latlng;endLatLng=null;startMarker=L.marker(e.latlng).addTo(map);}
+    } else {
+      startLatLng=e.latlng; if(startMarker)map.removeLayer(startMarker); startMarker=L.marker(e.latlng).addTo(map).bindPopup("Start").openPopup();
+    }
+    if(onPick) onPick({start:startLatLng,end:endLatLng,mode});
+  });
+  setTimeout(()=>map.invalidateSize(),100);
+  return map;
+}
+export function getMap(){return map;}
+export function getPick(){return {start:startLatLng,end:endLatLng};}
+export function resetPick(){if(map){if(startMarker)map.removeLayer(startMarker);if(endMarker)map.removeLayer(endMarker);}startLatLng=null;endLatLng=null;startMarker=null;endMarker=null;}
+export async function fetchRoadsAround(lat,lng,radius=800){
+  const d=radius/111000;
+  const q=`[out:json][timeout:10];way["highway"](${lat-d},${lng-d},${lat+d},${lng+d});out geom;`;
+  const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:q});
+  return await r.json();
+}

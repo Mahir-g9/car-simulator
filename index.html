@@ -1,46 +1,58 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>360 Chunk Drift Prototype</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="style/style.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+<title>Car Simulator — HTML Edition</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+<link rel="stylesheet" href="style/style.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
 </head>
 <body>
-  <div id="setup-screen">
-    <div id="toolbar">
-      <button id="draw-toggle-btn" class="primary">Draw Line: ON</button>
-      <button id="undo-btn">Undo Segment</button>
-      <button id="clear-btn" class="warn">Clear All</button>
-      <label>Chunk Size (m): <input id="chunk-size-input" type="number" min="15" max="200" step="5" value="40" /></label>
-      <label>GMaps Key (opt): <input id="gmaps-key-input" type="text" placeholder="Optional for 360 check" /></label>
-      <button id="check-btn">Check 360°</button>
-      <button id="start-btn" class="primary" disabled>Start</button>
-      <div id="status-pill">Tap map to draw connected or multi-line road segments</div>
-    </div>
-    <div id="map"></div>
+<section id="menu-screen" class="screen active">
+  <h1>Car Simulator</h1><p class="sub">HTML Edition</p>
+  <button class="big primary" data-go="garage">Play</button>
+  <button class="big" data-go="settings-menu">Settings</button>
+</section>
+<section id="garage-screen" class="screen">
+  <h2>Garage</h2><div id="garage-list"></div>
+  <button class="big primary" data-go="album">Play</button>
+  <button class="big" data-go="menu">Back</button>
+</section>
+<section id="album-screen" class="screen">
+  <header class="album-head"><h2>Album</h2><button id="album-kebab" class="icon-btn"><i class="fa-solid fa-ellipsis-vertical"></i></button></header>
+  <div id="album-kebab-menu" class="kebab-menu hidden">
+    <button id="import-json"><i class="fa-solid fa-file-import"></i> Import JSON</button>
+    <button id="export-json"><i class="fa-solid fa-file-export"></i> Export JSON</button>
   </div>
-  <div id="loading-screen">
-    <h2 id="loading-title">Building Road Chunks...</h2>
-    <div id="loading-sub">0 / 0 chunks loaded</div>
-    <div id="progress-bar-wrap"><div id="progress-bar"></div></div>
-    <div id="chunk-grid"></div>
+  <div id="album-grid"></div>
+  <button class="big primary" data-go="new-map">New Map</button>
+  <button class="big" data-go="garage">Back</button>
+  <input id="import-file" type="file" accept=".json" hidden/>
+</section>
+<section id="new-map-screen" class="screen">
+  <h2>New Map</h2>
+  <label class="row">Mode<select id="map-mode"><option value="manual">Use Map (pick start &amp; end)</option><option value="auto">Auto chunk generation from map roads</option></select></label>
+  <div id="map" class="map-box"></div>
+  <label class="row">Environment<select id="env-mode"><option value="jungle">Jungle</option><option value="buildings">Buildings</option></select></label>
+  <label class="row">Graphics<select id="gfx-mode"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="veryhigh">Very High (RTX)</option></select></label>
+  <label class="row">Brightness<input id="brightness" type="range" min="0.4" max="2" step="0.05" value="1"/></label>
+  <button class="big primary" id="save-play">Save &amp; Play</button>
+  <button class="big" data-go="album">Back</button>
+</section>
+<section id="game-screen" class="screen">
+  <canvas id="game-canvas"></canvas>
+  <div id="hud-top"><button id="pause-btn" class="hud-card icon-btn"><i class="fa-solid fa-pause"></i></button><div class="hud-card" id="speed-readout">0 km/h</div></div>
+  <div id="pause-menu" class="hidden">
+    <button id="resume-btn">Resume</button><button data-go="new-map">Settings</button><button data-go="garage">Change Car</button><button id="leave-btn">Leave</button>
   </div>
-  <div id="drive-screen">
-    <canvas id="game-canvas"></canvas>
-    <div id="hud-top">
-      <div class="hud-card" id="speed-readout">0 km/h | Chunk 1</div>
-      <button id="exit-btn" class="hud-card">Back to Map</button>
-    </div>
-    <div id="wheel-zone"><div id="steering-wheel"><div id="wheel-triangle"></div></div></div>
-    <div id="pedals-zone">
-      <button id="gas-btn" class="pedal-btn">GO</button>
-      <button id="brake-btn" class="pedal-btn">BRAKE</button>
-    </div>
-  </div>
-  <script src="js/main.js"></script>
+  <div id="wheel-zone"><div id="steering-wheel"><div id="wheel-triangle"></div></div></div>
+  <div id="pedals-zone"><button id="gas-btn" class="pedal-btn">GO</button><button id="brake-btn" class="pedal-btn">BRAKE</button></div>
+</section>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

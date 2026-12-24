@@ -1,34 +1,41 @@
-* { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
-html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0f1115; font-family: system-ui, sans-serif; color: #fff; }
-#setup-screen { position: fixed; inset: 0; display: flex; flex-direction: column; z-index: 10; background: #12151c; }
-#toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: #181c26; border-bottom: 1px solid #2a3142; z-index: 20; }
-#toolbar label { font-size: 12px; color: #cbd5e1; display: flex; align-items: center; gap: 6px; }
-#toolbar input[type="number"], #toolbar input[type="text"] { background: #0f1115; color: #fff; border: 1px solid #364158; border-radius: 6px; padding: 6px 8px; font-size: 13px; }
-#toolbar input[type="number"] { width: 74px; }
-#toolbar input[type="text"] { width: 165px; }
-button { border: none; border-radius: 8px; padding: 8px 12px; font-weight: 600; font-size: 13px; cursor: pointer; background: #263045; color: #fff; }
-button.primary { background: #22c55e; color: #06130a; }
-button.warn { background: #ef4444; color: #fff; }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-#status-pill { margin-left: auto; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #222938; color: #93c5fd; }
-#map { flex: 1; width: 100%; }
-#loading-screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(11, 14, 20, 0.96); z-index: 30; padding: 24px; text-align: center; }
-#progress-bar-wrap { width: min(380px, 85vw); height: 14px; background: #1e2533; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
-#progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); transition: width 0.12s linear; }
-#chunk-grid { display: flex; flex-wrap: wrap; gap: 6px; max-width: 380px; justify-content: center; }
-.chunk-box { width: 22px; height: 22px; border-radius: 4px; background: #1e2533; border: 1px solid #334155; transition: background 0.15s, transform 0.15s; }
-.chunk-box.done { background: #22c55e; border-color: #4ade80; transform: scale(1.05); }
-#drive-screen { position: fixed; inset: 0; display: none; z-index: 20; }
-#game-canvas { width: 100%; height: 100%; display: block; }
-#hud-top { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; z-index: 25; }
-.hud-card { background: rgba(15, 17, 21, 0.72); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
-#exit-btn { pointer-events: auto; background: rgba(239, 68, 68, 0.88); }
-#wheel-zone { position: fixed; left: 22px; bottom: 22px; width: 156px; height: 156px; z-index: 25; }
-#steering-wheel { width: 100%; height: 100%; border-radius: 50%; border: 14px solid #090a0d; background: transparent; position: relative; box-shadow: 0 0 0 2px rgba(255,255,255,0.16); transform: rotate(0deg); will-change: transform; }
-#wheel-triangle { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 16px solid #ef4444; }
-#pedals-zone { position: fixed; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 14px; z-index: 25; }
-.pedal-btn { width: 104px; height: 68px; border-radius: 14px; font-size: 15px; font-weight: 800; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,0.45); }
-#gas-btn { background: #16a34a; color: #fff; }
-#gas-btn.active { background: #22c55e; transform: scale(0.97); }
-#brake-btn { background: #dc2626; color: #fff; }
-#brake-btn.active { background: #ef4444; transform: scale(0.97); }
+:root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#22c55e;--danger:#ef4444;--info:#38bdf8;--radius:12px;--tap:44px}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;overflow:hidden}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1}
+.screen.active{display:flex}
+.hidden{display:none!important}
+h1{margin:0;font-size:34px;letter-spacing:.5px}
+h2{margin:0;font-size:22px}
+.sub{margin:0;color:var(--sub);font-size:13px}
+button{border:none;border-radius:var(--radius);padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer;background:var(--panel2);color:var(--txt);min-height:var(--tap)}
+button.big{width:min(320px,86vw);font-size:17px}
+button.primary{background:var(--accent);color:#06130a}
+button.warn{background:var(--danger);color:#fff}
+.icon-btn{min-width:var(--tap);min-height:var(--tap);padding:8px 12px;display:grid;place-items:center;font-size:18px}
+.album-head{width:100%;display:flex;align-items:center;justify-content:space-between;max-width:520px}
+.kebab-menu{position:absolute;top:60px;right:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;z-index:50}
+.kebab-menu button{background:transparent;padding:10px 14px;text-align:left;display:flex;gap:10px;align-items:center}
+#album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;width:min(520px,92vw);max-height:44vh;overflow:auto;padding:4px}
+.album-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;cursor:pointer}
+.album-card small{color:var(--sub);font-size:11px}
+.row{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub);width:min(520px,92vw)}
+.row select,.row input[type=range]{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px}
+.map-box{width:min(520px,92vw);height:34vh;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+#garage-list{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.car-card{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:14px 18px;min-width:140px;text-align:center}
+.car-card.sel{border-color:var(--accent)}
+.car-card i{font-size:28px;color:var(--info)}
+#game-screen{padding:0}
+#game-canvas{width:100%;height:100%;display:block}
+#hud-top{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:25}
+.hud-card{background:rgba(15,17,21,.72);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 12px;font-size:13px;pointer-events:auto}
+#pause-menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(11,14,20,.92);z-index:40}
+#pause-menu button{width:min(260px,80vw);font-size:17px}
+#wheel-zone{position:fixed;left:22px;bottom:22px;width:156px;height:156px;z-index:25}
+#steering-wheel{width:100%;height:100%;border-radius:50%;border:14px solid #090a0d;position:relative;box-shadow:0 0 0 2px rgba(255,255,255,.16);transform:rotate(0deg);will-change:transform}
+#wheel-triangle{position:absolute;top:-11px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:16px solid #ef4444}
+#pedals-zone{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:14px;z-index:25}
+.pedal-btn{width:104px;height:68px;border-radius:14px;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#gas-btn{background:#16a34a;color:#fff}#gas-btn.active{background:#22c55e;transform:scale(.97)}
+#brake-btn{background:#dc2626;color:#fff}#brake-btn.active{background:#ef4444;transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

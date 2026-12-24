@@ -1,0 +1,27 @@
+const DB_NAME="car-sim", DB_VER=1, STORE="album";
+function openDB(){
+  return new Promise((res,rej)=>{
+    if(!("indexedDB" in window)) return res(null);
+    const rq=indexedDB.open(DB_NAME,DB_VER);
+    rq.onupgradeneeded=()=>{const db=rq.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:"id"});};
+    rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error);
+  });
+}
+export async function listMaps(){
+  const db=await openDB(); if(!db) return JSON.parse(localStorage.getItem("car-sim-album")||"[]");
+  return new Promise((res)=>{const tx=db.transaction(STORE,"readonly").objectStore(STORE).getAll();tx.onsuccess=()=>res(tx.result||[]);tx.onerror=()=>res([]);});
+}
+export async function saveMap(entry){
+  const db=await openDB(); if(!db){const a=JSON.parse(localStorage.getItem("car-sim-album")||"[]").filter(x=>x.id!==entry.id);a.push(entry);localStorage.setItem("car-sim-album",JSON.stringify(a));return entry;}
+  return new Promise((res)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(entry);tx.oncomplete=()=>res(entry);});
+}
+export async function getMap(id){const all=await listMaps();return all.find(m=>m.id===id);}
+export async function deleteMap(id){
+  const db=await openDB(); if(!db){const a=JSON.parse(localStorage.getItem("car-sim-album")||"[]").filter(x=>x.id!==id);localStorage.setItem("car-sim-album",JSON.stringify(a));return;}
+  return new Promise((res)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(id);tx.oncomplete=()=>res();});
+}
+export async function exportAll(){return JSON.stringify(await listMaps(),null,2);}
+export async function importAll(json){
+  const arr=JSON.parse(json); if(!Array.isArray(arr)) throw new Error("Invalid JSON");
+  for(const e of arr) await saveMap(e); return arr.length;
+}
