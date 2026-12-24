@@ -52,7 +52,7 @@ export function initEngine(canvas,opts){
   scene.add(sun);
 
   terrain=createTerrain(scene,opts.originLat,opts.originLng,envMode,gfx);
-  traffic=createTraffic(scene,gfx);
+  traffic=createTraffic(scene, envMode==="buildings" ? gfx : "off");
 
   // Sky dome
   const skyCanvas=document.createElement("canvas");skyCanvas.width=512;skyCanvas.height=512;
@@ -114,11 +114,105 @@ export function initEngine(canvas,opts){
       tuft.position.set(Math.cos(ang)*rad,.4,Math.sin(ang)*rad);scene.add(tuft);
     }
   } else {
-    for(let i=0;i<60;i++){
-      const h=10+Math.random()*45;
-      const b=new THREE.Mesh(new THREE.BoxGeometry(8+Math.random()*10,h,8+Math.random()*10),new THREE.MeshStandardMaterial({color:[0x9ca3af,0x6b7280,0x4b5563][i%3],roughness:.9}));
-      const ang=Math.random()*Math.PI*2,rad=40+Math.random()*240;
-      b.position.set(Math.cos(ang)*rad,h/2,Math.sin(ang)*rad);b.castShadow=(gfx==="veryhigh");b.receiveShadow=(gfx==="veryhigh");scene.add(b);
+    // === BUILDINGS MODE: shops, towers, bridges, asphalt roads, grass ===
+    const asphalt = (() => {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+      const x = c.getContext("2d");
+      x.fillStyle = "#1f242c"; x.fillRect(0,0,256,256);
+      for (let i=0;i<3000;i++){
+        const g = 30 + Math.random()*30;
+        x.fillStyle = `rgba(${g},${g+2},${g+8},${0.25+Math.random()*0.3})`;
+        x.fillRect(Math.random()*256, Math.random()*256, 1.5, 1.5);
+      }
+      // center dashed line
+      x.fillStyle = "rgba(250,204,21,0.85)";
+      for (let y=8; y<256; y+=40) x.fillRect(122, y, 12, 22);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(1, 6);
+      return t;
+    })();
+    const roadMat = new THREE.MeshStandardMaterial({ map: asphalt, roughness: 0.85, metalness: 0.15 });
+
+    // 4 radial asphalt roads
+    for (let i=0;i<4;i++){
+      const ang = (i/4)*Math.PI*2;
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(12, 520), roadMat);
+      road.rotation.x = -Math.PI/2;
+      road.rotation.z = ang;
+      road.position.set(Math.sin(ang)*100, 0.02, -Math.cos(ang)*100);
+      road.receiveShadow = (gfx==="veryhigh");
+      scene.add(road);
+    }
+    // roundabout island grass
+    const island = new THREE.Mesh(new THREE.CircleGeometry(14, 32), new THREE.MeshStandardMaterial({color:0x2e7d32, roughness:1}));
+    island.rotation.x = -Math.PI/2; island.position.y = 0.03; scene.add(island);
+
+    // Shops + towers + bridges
+    const towerMats = [0x9ca3af,0x6b7280,0x4b5563,0x374151,0x7d8590].map(c => new THREE.MeshStandardMaterial({color:c, roughness:.8, metalness:.25}));
+    const shopMats  = [0xf97316,0x16a3a3,0x8b5cf6,0xfbbf24].map(c => new THREE.MeshStandardMaterial({color:c, roughness:.5, metalness:.2}));
+    const glassMat  = new THREE.MeshStandardMaterial({color:0x93c5fd, transparent:true, opacity:.55, roughness:.1, metalness:.6});
+
+    for (let i=0;i<50;i++){
+      const ang = Math.random()*Math.PI*2;
+      const rad = 40 + Math.random()*230;
+      const px = Math.cos(ang)*rad, pz = Math.sin(ang)*rad;
+
+      if (i % 5 === 0){
+        // Shop with awning + glass front
+        const w = 8 + Math.random()*6, d = 7 + Math.random()*4, h = 5 + Math.random()*3;
+        const shop = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMats[i%towerMats.length]);
+        body.position.y = h/2; shop.add(body);
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(w+0.6, 0.4, 1.6), shopMats[i%shopMats.length]);
+        awning.position.set(0, h-0.4, d/2+0.6); shop.add(awning);
+        const front = new THREE.Mesh(new THREE.BoxGeometry(w-1.4, h-1.6, 0.1), glassMat);
+        front.position.set(0, h/2-0.3, d/2+0.05); shop.add(front);
+        shop.position.set(px, 0, pz);
+        shop.castShadow = (gfx==="veryhigh"); shop.receiveShadow = (gfx==="veryhigh");
+        scene.add(shop);
+      } else if (i % 11 === 0){
+        // Bridge over road gap
+        const bridge = new THREE.Group();
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(20, 0.6, 14), new THREE.MeshStandardMaterial({color:0x4b5563, roughness:.6, metalness:.4}));
+        deck.position.y = 9; bridge.add(deck);
+        for (const sx of [-8.5, 8.5]){
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 9, 8), new THREE.MeshStandardMaterial({color:0x374151, roughness:.7}));
+          pillar.position.set(sx, 4.5, 0); bridge.add(pillar);
+        }
+        const rail1 = new THREE.Mesh(new THREE.BoxGeometry(20, 1.0, 0.3), new THREE.MeshStandardMaterial({color:0xd1d5db, roughness:.4, metalness:.6}));
+        rail1.position.set(0, 9.9, 6.8); bridge.add(rail1);
+        const rail2 = rail1.clone(); rail2.position.z = -6.8; bridge.add(rail2);
+        bridge.position.set(px, 0, pz);
+        bridge.rotation.y = Math.random()*Math.PI;
+        bridge.castShadow = (gfx==="veryhigh");
+        scene.add(bridge);
+      } else {
+        // Tower with rooftop + window bands
+        const w = 8 + Math.random()*10, d = 8 + Math.random()*10, h = 14 + Math.random()*46;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMats[i%towerMats.length]);
+        b.position.set(px, h/2, pz);
+        b.castShadow = (gfx==="veryhigh"); b.receiveShadow = (gfx==="veryhigh");
+        scene.add(b);
+        // rooftop cap
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w+1.2, 0.6, d+1.2), new THREE.MeshStandardMaterial({color:0x1f2937, roughness:.7}));
+        cap.position.set(px, h+0.3, pz); scene.add(cap);
+        // glowing window band
+        if (gfx !== "low"){
+          const band = new THREE.Mesh(new THREE.BoxGeometry(w+0.1, 1.2, d+0.1), new THREE.MeshStandardMaterial({color:0xfff4cc, emissive:0xffe066, emissiveIntensity:0.7, transparent:true, opacity:.85}));
+          band.position.set(px, h*0.6, pz); scene.add(band);
+        }
+      }
+    }
+    // Grass tufts along the grass patches (not the roads)
+    const tuftMat = new THREE.MeshStandardMaterial({color:0x3a8f3a, roughness:1});
+    for (let i=0;i<240;i++){
+      const ang = Math.random()*Math.PI*2, rad = 18 + Math.random()*200;
+      const tx = Math.cos(ang)*rad, tz = Math.sin(ang)*rad;
+      // keep off the 4 roads (within 8m of any cardinal line)
+      if (Math.abs(tx) < 8 || Math.abs(tz) < 8) continue;
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 4), tuftMat);
+      tuft.position.set(tx, 0.45, tz); scene.add(tuft);
     }
   }
 
@@ -236,6 +330,7 @@ export function toggleView(){viewMode=(viewMode+1)%3;return viewMode;}
 export function setTimeOfDay(t){timeOfDay=t;updateTimeOfDay(t);}
 export function setBrightness(v){brightness=v;hemi.intensity=1.1*v;sun.intensity=(gfx==="veryhigh"?3.5:2.2)*v;renderer.toneMappingExposure=1.0*v;}
 export function getCarState(){return carState;}
+export function getCoinPickups(){return coinPickups;}
 
 function loop(now){
   if(!isDriving)return;
@@ -249,15 +344,19 @@ function loop(now){
     const rightX=Math.cos(carState.heading),rightZ=-Math.sin(carState.heading);
     let forwardSpeed=carState.vx*fwdX+carState.vz*fwdZ;
     let lateralSpeed=carState.vx*rightX+carState.vz*rightZ;
+    // Sharper throttle + brake with engine braking
     if(throttle>0)forwardSpeed+=carSpecs.accel*(nitroOn?1.8:1)*dt;
-    if(braking>0)forwardSpeed-=(forwardSpeed>.5?38:14)*dt;
-    if(!throttle&&!braking)forwardSpeed*=Math.pow(.45,dt);
-    forwardSpeed=Math.max(-10,Math.min(carSpecs.topSpeed*(nitroOn?1.35:1),forwardSpeed));
-    const sf=Math.min(1,Math.abs(forwardSpeed)/7);
-    const drift=Math.abs(lateralSpeed)>3.2||(braking>0&&Math.abs(forwardSpeed)>9&&Math.abs(steerNorm)>.35);
-    const turnRate=-(drift?carSpecs.driftTurn:carSpecs.turnRate)*steerNorm*sf*(forwardSpeed>=-.2?1:-1);
+    if(braking>0)forwardSpeed-=(forwardSpeed>.5?44:16)*dt;
+    if(!throttle&&!braking)forwardSpeed*=Math.pow(.52,dt);
+    forwardSpeed=Math.max(-12,Math.min(carSpecs.topSpeed*(nitroOn?1.35:1),forwardSpeed));
+    // Speed-sensitive steering: tight at low speed, stable at high
+    const sf=Math.min(1,Math.abs(forwardSpeed)/4.5);
+    const highSpeedDamp=1/(1+Math.abs(forwardSpeed)*0.025);
+    const drift=Math.abs(lateralSpeed)>2.4||(braking>0&&Math.abs(forwardSpeed)>8&&Math.abs(steerNorm)>.3);
+    const turnRate=-(drift?carSpecs.driftTurn:carSpecs.turnRate)*steerNorm*sf*highSpeedDamp*(forwardSpeed>=-.2?1:-1);
     carState.heading+=turnRate*dt;
-    lateralSpeed*=Math.exp(-(drift?carSpecs.driftGrip:carSpecs.grip)*dt);
+    // Stronger lateral grip when not drifting so cornering is crisp
+    lateralSpeed*=Math.exp(-(drift?carSpecs.driftGrip:carSpecs.grip*1.25)*dt);
     const nfx=-Math.sin(carState.heading),nfz=-Math.cos(carState.heading);
     const nrx=Math.cos(carState.heading),nrz=-Math.sin(carState.heading);
     carState.vx=nfx*forwardSpeed+nrx*lateralSpeed;
@@ -296,6 +395,7 @@ function loop(now){
     }
     updateTimeOfDay(timeOfDay);
     const kmh=Math.round(carState.speed*3.6);const el=document.getElementById("speed-readout");if(el)el.textContent=`${kmh} km/h`;
+    if(window.__updateMinimap)window.__updateMinimap(carState.x,carState.z,carState.heading);
     saveTimer+=dt;if(saveTimer>2&&saveCb){saveTimer=0;saveCb({x:carState.x,z:carState.z,heading:carState.heading});}
   }
   if(gfx==="veryhigh"&&composer)composer.render();else renderer.render(scene,camera);

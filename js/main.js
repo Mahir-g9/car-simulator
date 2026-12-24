@@ -300,6 +300,26 @@ function setupNewMap(){
     if(typeof unmountGarage==="function")unmountGarage(document.getElementById("garage-canvas"));
   }catch(_){}
   const modeSel=document.getElementById("map-mode");
+  const envSel=document.getElementById("env-mode");
+  const gfxSel=document.getElementById("gfx-mode");
+  const brightEl=document.getElementById("brightness");
+  const todSel=document.getElementById("time-of-day");
+  // Preload last used map settings
+  (async ()=>{
+    try{
+      const id=await getLastMapId();
+      const maps=await listMaps();
+      const m=maps.find(x=>x.id===id);
+      if(m){
+        if(m.mode && modeSel) modeSel.value=m.mode;
+        if(m.env && envSel) envSel.value=m.env;
+        if(m.gfx && gfxSel) gfxSel.value=m.gfx;
+        if(m.brightness && brightEl) brightEl.value=m.brightness;
+        if(m.timeOfDay!==undefined && todSel) todSel.value=m.timeOfDay;
+        __toast("Loaded last map settings — tap Save & Play to resume, or pick new start");
+      }
+    }catch(_){}
+  })();
   setTimeout(()=>initMap("map",modeSel.value,p=>{newMapPick=p;}),60);
   let t=null;
   modeSel.onchange=()=>{
@@ -336,11 +356,78 @@ if(savePlay){
   });
 }
 
+
+// ===== MINIMAP =====
+let minimapCtx = null, minimapLast = {x:0, z:0, heading:0};
+function initMinimap(){
+  const c = document.getElementById("minimap");
+  if(!c) return;
+  minimapCtx = c.getContext("2d");
+  window.__updateMinimap = (x,z,heading)=>{
+    minimapLast.x=x; minimapLast.z=z; minimapLast.heading=heading;
+    drawMinimap();
+  };
+}
+function drawMinimap(){
+  if(!minimapCtx) return;
+  const c = document.getElementById("minimap");
+  const w = c.width, h = c.height, cx = w/2, cy = h/2;
+  const scale = 0.6; // pixels per world meter
+  minimapCtx.clearRect(0,0,w,h);
+  // background
+  minimapCtx.fillStyle = "rgba(20,30,34,.85)";
+  minimapCtx.beginPath(); minimapCtx.arc(cx,cy,cx-2,0,Math.PI*2); minimapCtx.fill();
+  minimapCtx.save();
+  // circular clip
+  minimapCtx.beginPath(); minimapCtx.arc(cx,cy,cx-2,0,Math.PI*2); minimapCtx.clip();
+  // grid
+  minimapCtx.strokeStyle = "rgba(255,255,255,.06)";
+  minimapCtx.lineWidth = 1;
+  const step = 40;
+  const offX = ((minimapLast.x*scale)%step+step)%step;
+  const offZ = ((minimapLast.z*scale)%step+step)%step;
+  for(let i=-step;i<w+step;i+=step){
+    minimapCtx.beginPath(); minimapCtx.moveTo(i-offX,0); minimapCtx.lineTo(i-offX,h); minimapCtx.stroke();
+    minimapCtx.beginPath(); minimapCtx.moveTo(0,i-offZ); minimapCtx.lineTo(w,i-offZ); minimapCtx.stroke();
+  }
+  // coins (yellow dots) within radar range
+  if(engine.getCoinPickups){
+    for(const coin of engine.getCoinPickups()){
+      if(coin.userData.collected) continue;
+      const dx = (coin.position.x - minimapLast.x)*scale;
+      const dz = (coin.position.z - minimapLast.z)*scale;
+      if(Math.hypot(dx,dz) > cx) continue;
+      minimapCtx.fillStyle = "#facc15";
+      minimapCtx.beginPath(); minimapCtx.arc(cx+dx, cy+dz, 2.5, 0, Math.PI*2); minimapCtx.fill();
+    }
+  }
+  minimapCtx.restore();
+  // car arrow at center pointing up by heading
+  minimapCtx.save();
+  minimapCtx.translate(cx,cy);
+  minimapCtx.rotate(-minimapLast.heading + Math.PI);
+  minimapCtx.fillStyle = "#f97316";
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(0,-10); minimapCtx.lineTo(6,8); minimapCtx.lineTo(0,4); minimapCtx.lineTo(-6,8); minimapCtx.closePath();
+  minimapCtx.fill();
+  minimapCtx.restore();
+  // border ring
+  minimapCtx.strokeStyle = "rgba(255,255,255,.35)";
+  minimapCtx.lineWidth = 2;
+  minimapCtx.beginPath(); minimapCtx.arc(cx,cy,cx-2,0,Math.PI*2); minimapCtx.stroke();
+}
+
+
+// ===== Remember last map so settings can preload =====
+async function getLastMapId(){ return await getMeta("lastMapId", null); }
+async function setLastMapId(id){ await setMeta("lastMapId", id); }
+
 async function startGame(id){
   const maps=await listMaps();
   const m=maps.find(x=>x.id===id);
   if(!m)return;
   currentMapId=id;
+  await setLastMapId(id);
   show("game");
   const canvas=document.getElementById("game-canvas");
   const saved=await getPos(id);
@@ -367,6 +454,7 @@ async function startGame(id){
   engine.initEngine(canvas,opts);
   engine.setDriving(true);
   setupDriveControls();
+  initMinimap();
   setTimeout(()=>{try{engine.resize();}catch(_){}},80);
   setTimeout(()=>{try{engine.resize();}catch(_){}},300);
   if(!document.fullscreenElement)requestFSAndRotate();
