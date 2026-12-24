@@ -3,6 +3,8 @@ import {listMaps,saveMap,savePos,getPos,getMeta,setMeta,exportAll,importAll} fro
 import {CAR_CATALOG,UPGRADE_KEYS,getCarStats} from "./cars.js";
 import {mountGarage,unmountGarage} from "./garage3d.js";
 import * as engine from "./engine.js";
+import {recordError, markBound} from "./diagnose.js";
+import {APP_VERSION} from "./version.js";
 
 const screens=[...document.querySelectorAll(".screen")];
 let currentCar="default";
@@ -56,23 +58,31 @@ function requestFSAndRotate(){
 }
 
 document.querySelectorAll("[data-go]").forEach(b=>{
+  if(b.id)markBound(b.id);
+  b.__bound=true;
   b.addEventListener("click",()=>{
-    if(b.dataset.fs==="1")requestFSAndRotate();
-    show(b.dataset.go);
+    try{
+      if(b.dataset.fs==="1")requestFSAndRotate();
+      show(b.dataset.go);
+    }catch(err){recordError("nav "+b.dataset.go+": "+err.message);}
   });
 });
 
 const exitBtn=document.getElementById("home-exit-btn");
+if(document.getElementById("home-exit-btn"))markBound("home-exit-btn");
 if(exitBtn)exitBtn.addEventListener("click",()=>{
   try{window.close();}catch(_){}
   setTimeout(()=>{try{window.open("about:blank","_self");window.close();}catch(_){}__toast("You can now close this tab.");},80);
 });
 
 const resumeBtn=document.getElementById("resume-btn");
+if(document.getElementById("resume-btn"))markBound("resume-btn");
 if(resumeBtn)resumeBtn.addEventListener("click",()=>{document.getElementById("pause-menu").classList.add("hidden");engine.setPaused(false);});
 const pauseBtn=document.getElementById("pause-btn");
+if(document.getElementById("pause-btn"))markBound("pause-btn");
 if(pauseBtn)pauseBtn.addEventListener("click",()=>{document.getElementById("pause-menu").classList.remove("hidden");engine.setPaused(true);});
 const leaveBtn=document.getElementById("leave-btn");
+if(document.getElementById("leave-btn"))markBound("leave-btn");
 if(leaveBtn)leaveBtn.addEventListener("click",async()=>{
   engine.setDriving(false);
   const s=engine.getCarState();
@@ -103,8 +113,10 @@ function refreshGarage(){
 
 const upgradePanel=document.getElementById("upgrade-panel");
 const upBtn=document.getElementById("garage-upgrade-btn");
+if(document.getElementById("garage-upgrade-btn"))markBound("garage-upgrade-btn");
 if(upBtn)upBtn.addEventListener("click",()=>{renderUpgradePanel();upgradePanel.classList.remove("hidden");});
 const upClose=document.getElementById("upgrade-close");
+if(document.getElementById("upgrade-close"))markBound("upgrade-close");
 if(upClose)upClose.addEventListener("click",()=>upgradePanel.classList.add("hidden"));
 
 function renderUpgradePanel(){
@@ -147,10 +159,13 @@ async function refreshAlbum(){
   });
 }
 const albumKebab=document.getElementById("album-kebab");
+if(document.getElementById("album-kebab"))markBound("album-kebab");
 if(albumKebab)albumKebab.addEventListener("click",()=>document.getElementById("album-kebab-menu").classList.toggle("hidden"));
 const expBtn=document.getElementById("export-json");
+if(document.getElementById("export-json"))markBound("export-json");
 if(expBtn)expBtn.addEventListener("click",async()=>{const data=await exportAll();const blob=new Blob([data],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="car-sim-album.json";a.click();document.getElementById("album-kebab-menu").classList.add("hidden");});
 const impBtn=document.getElementById("import-json");
+if(document.getElementById("import-json"))markBound("import-json");
 if(impBtn)impBtn.addEventListener("click",()=>document.getElementById("import-file").click());
 const impFile=document.getElementById("import-file");
 if(impFile)impFile.addEventListener("change",async(e)=>{const f=e.target.files[0];if(!f)return;try{const n=await importAll(await f.text());__toast(`Imported ${n} map(s)`);refreshAlbum();}catch(err){__toast("Import failed: "+err.message);}document.getElementById("album-kebab-menu").classList.add("hidden");});
@@ -165,6 +180,7 @@ function setupNewMap(){
   modeSel.onchange=()=>{if(t)clearTimeout(t);t=setTimeout(()=>{try{initMap("map",modeSel.value,p=>{newMapPick=p;});}catch(e){console.warn(e);}},120);};
 }
 const savePlay=document.getElementById("save-play");
+if(document.getElementById("save-play"))markBound("save-play");
 if(savePlay)savePlay.addEventListener("click",async()=>{
   const mode=document.getElementById("map-mode").value;
   const env=document.getElementById("env-mode").value;
@@ -219,9 +235,11 @@ window.__updateCoins=(n)=>{gameCoins=n;const el=document.getElementById("coin-ga
 window.__updateNitro=(v)=>{const el=document.getElementById("nitro-fill");if(el)el.style.width=`${Math.round(v*100)}%`;};
 
 const viewBtn=document.getElementById("view-btn");
+if(document.getElementById("view-btn"))markBound("view-btn");
 if(viewBtn)viewBtn.addEventListener("click",()=>{currentViewMode=engine.toggleView();const i=viewBtn.querySelector("i");if(i)i.className=currentViewMode===0?"fa-solid fa-eye":currentViewMode===1?"fa-solid fa-car":"fa-solid fa-satellite-dish";});
 
 const nitroBtn=document.getElementById("nitro-btn");
+if(document.getElementById("nitro-btn"))markBound("nitro-btn");
 if(nitroBtn){
   const down=(e)=>{e.preventDefault();engine.setNitro(true);nitroBtn.classList.add("active");};
   const up=()=>{engine.setNitro(false);nitroBtn.classList.remove("active");};
@@ -232,6 +250,7 @@ window.addEventListener("keyup",e=>{if(e.code==="ShiftLeft"||e.code==="ShiftRigh
 
 const carPicker=document.getElementById("car-picker");
 const changeCarBtn=document.getElementById("change-car-btn");
+if(document.getElementById("change-car-btn"))markBound("change-car-btn");
 if(changeCarBtn)changeCarBtn.addEventListener("click",()=>{
   const list=document.getElementById("car-picker-list");list.innerHTML="";
   for(const id of Object.keys(CAR_CATALOG)){
@@ -252,6 +271,7 @@ if(changeCarBtn)changeCarBtn.addEventListener("click",()=>{
   document.getElementById("pause-menu").classList.add("hidden");carPicker.classList.remove("hidden");
 });
 const pickerClose=document.getElementById("car-picker-close");
+if(document.getElementById("car-picker-close"))markBound("car-picker-close");
 if(pickerClose)pickerClose.addEventListener("click",()=>{carPicker.classList.add("hidden");document.getElementById("pause-menu").classList.remove("hidden");});
 
 window.addEventListener("resize",()=>engine.resize());
@@ -260,4 +280,13 @@ const __mq=window.matchMedia?window.matchMedia("(prefers-color-scheme: light)"):
 function __applyTheme(isLight){document.documentElement.dataset.theme=isLight?"light":"dark";}
 if(__mq){__applyTheme(__mq.matches);__mq.addEventListener?__mq.addEventListener("change",e=>__applyTheme(e.matches)):__mq.addListener&&__mq.addListener(e=>__applyTheme(e.matches));}else{__applyTheme(false);}
 
-loadMeta().then(()=>show("menu")).catch(()=>show("menu"));
+window.addEventListener("load",()=>{
+  try{
+    if(!document.querySelector(".screen.active"))show("menu");
+  }catch(err){recordError("init: "+err.message);}
+});
+
+loadMeta().then(()=>show("menu")).catch(err=>{
+  recordError("loadMeta: "+err.message);
+  show("menu");
+});

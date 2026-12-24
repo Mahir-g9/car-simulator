@@ -154,6 +154,12 @@
 
 
 <div id="rotate-overlay" class="hidden" aria-hidden="true"></div>
+<script type="module">
+  import {initDiagnostics} from "./js/diagnose.js";
+  import {APP_VERSION} from "./js/version.js";
+  initDiagnostics();
+  window.__APP_VERSION = APP_VERSION;
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

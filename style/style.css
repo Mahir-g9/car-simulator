@@ -380,3 +380,6 @@ html[data-theme="light"] #__toast{ background:#fff; }
   z-index: 50;
 }
 #new-map-screen:not(.active) .scroll-hint { display: none; }
+
+#__err-banner{font-family:system-ui,sans-serif}
+#__ver-badge:hover{opacity:1!important}
