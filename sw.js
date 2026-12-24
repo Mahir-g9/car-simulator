@@ -1,5 +1,5 @@
 // PWA Service Worker — caches shell for offline + enables install prompt
-const CACHE_NAME = "car-sim-v6";
+const CACHE_NAME = "car-sim-v7";
 const ASSETS = [
   "./",
   "./index.html",
@@ -15,8 +15,8 @@ const ASSETS = [
   "./js/version.js",
   "./js/diagnose.js",
   "./manifest.json",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png"
+  "./icons/icon-192.jpg",
+  "./icons/icon-512.jpg"
 ];
 
 self.addEventListener("install", (e) => {
