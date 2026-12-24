@@ -192,6 +192,27 @@
   window.__APP_VERSION = APP_VERSION;
 </script>
 <script>window.__FORCE_VERSION="v1.0.3";</script>
+<script>
+  // Register PWA SW with cache-busting query + force update
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => {
+      regs.forEach(r => r.update().catch(()=>{}));
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js?v=8", { updateViaCache: "none" }).then(reg => {
+        reg.update();
+        console.log("SW v8 registered");
+      }).catch(err => console.warn("SW:", err));
+    });
+  }
+  // Install prompt capture
+  window.__deferredInstallPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    window.__deferredInstallPrompt = e;
+    console.log("[PWA] beforeinstallprompt fired");
+  });
+</script>
 <script type="module" src="js/main.js?v=v1.0.3"></script>
 </body>
 </html>
