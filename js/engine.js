@@ -25,7 +25,7 @@ export function initEngine(canvas,opts){
   renderer.shadowMap.enabled=gfx==="veryhigh";
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   scene=new THREE.Scene();
-  scene.fog=new THREE.FogExp2(0x0d121a,gfx==="low"?0.008:0.004);
+  scene.fog=new THREE.FogExp2(0x0e1416,gfx==="low"?0.008:0.004);
   camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.1,1000);
   carRig=new THREE.Group();carRig.add(camera);scene.add(carRig);
   const hood=new THREE.Mesh(new THREE.BoxGeometry(1.5,.25,1.4),new THREE.MeshStandardMaterial({color:0x1e293b,metalness:.6,roughness:.3}));

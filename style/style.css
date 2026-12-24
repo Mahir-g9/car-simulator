@@ -1,7 +1,7 @@
-:root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#22c55e;--danger:#ef4444;--info:#38bdf8;--gold:#facc15;--radius:12px;--tap:44px}
+:root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#f97316;--danger:#ef4444;--info:#f97316;--gold:#facc15;--radius:12px;--tap:44px}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;overflow:hidden}
-.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .screen.active{display:flex}
 .hidden{display:none!important}
 h1{margin:0;font-size:34px;letter-spacing:.5px}
@@ -9,13 +9,13 @@ h2{margin:0;font-size:22px}
 .sub{margin:0;color:var(--sub);font-size:13px}
 button{border:none;border-radius:var(--radius);padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer;background:var(--panel2);color:var(--txt);min-height:var(--tap)}
 button.big{width:min(320px,86vw);font-size:17px}
-button.primary{background:var(--accent);color:#06130a}
+button.primary{background:var(--accent);color:#1a0f04}
 button.warn{background:var(--danger);color:#fff}
 button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(239,68,68,.5)}
 .icon-btn{min-width:var(--tap);min-height:var(--tap);padding:8px 12px;display:grid;place-items:center;font-size:18px}
 
 .home-brand{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:12px}
-.brand-icon{font-size:54px;color:var(--info);filter:drop-shadow(0 0 18px rgba(56,189,248,.45))}
+.brand-icon{font-size:54px;color:var(--info);filter:drop-shadow(0 0 18px rgba(139,92,246,.45))}
 
 /* GARAGE */
 .garage-layout{padding:0;justify-content:flex-start;gap:0;overflow:hidden}
@@ -42,7 +42,7 @@ button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(2
 .car-card div{font-size:12px;margin-top:4px}
 
 .garage-footer{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:rgba(15,17,21,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid rgba(42,49,66,.6)}
-.fab-play{background:var(--accent);color:#06130a;border-radius:999px;padding:14px 28px;font-size:17px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(34,197,94,.35)}
+.fab-play{background:var(--accent);color:#1a0f04;border-radius:999px;padding:14px 28px;font-size:17px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(34,197,94,.35)}
 .fab-back{background:rgba(34,41,56,.95);border-radius:999px;padding:14px 22px;display:flex;align-items:center;gap:8px}
 
 /* UPGRADE PANEL */
@@ -79,7 +79,7 @@ button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(2
 #wheel-triangle{position:absolute;top:-11px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:16px solid #ef4444}
 #pedals-zone{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:14px;z-index:25}
 .pedal-btn{width:104px;height:68px;border-radius:14px;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}
-#gas-btn{background:#16a34a;color:#fff}#gas-btn.active{background:#22c55e;transform:scale(.97)}
+#gas-btn{background:#c2410c;color:#fff}#gas-btn.active{background:#f97316;transform:scale(.97)}
 #brake-btn{background:#dc2626;color:#fff}#brake-btn.active{background:#ef4444;transform:scale(.97)}
 
 /* Rotate overlay */
@@ -104,3 +104,27 @@ button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(2
 #car-picker{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(11,14,20,.95);z-index:45;padding:20px}
 #car-picker h3{margin:0;font-size:20px}
 #car-picker-list{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+
+/* Scrollable settings + list screens */
+.screen.active{overflow-y:auto;-webkit-overflow-scrolling:touch}
+#new-map-screen.active,
+#album-screen.active,
+#garage-screen.active{justify-content:flex-start;padding-top:16px;padding-bottom:80px}
+#new-map-screen .row,#new-map-screen h2,#new-map-screen button{flex-shrink:0}
+#map{flex-shrink:0}
+/* Selects & ranges must allow scroll gestures on them */
+#new-map-screen select,#new-map-screen input,#new-map-screen label{pointer-events:auto}
+/* Prevent iOS/Brave landscape scroll bounce glitching */
+html,body{overscroll-behavior:none}
+
+.scroll-inner{width:100%;display:flex;flex-direction:column;align-items:center;gap:14px;flex-shrink:0;padding-bottom:20px}
+/* Give settings screen enough room in landscape (height > width) */
+@media (orientation:landscape){
+  #new-map-screen.active{padding:10px 16px 24px;justify-content:flex-start}
+  #new-map-screen h2{font-size:16px;margin:0}
+  #new-map-screen .row{flex-direction:row;align-items:center;gap:10px;width:min(560px,92vw)}
+  #new-map-screen .row select,#new-map-screen .row input[type=range]{flex:1;padding:8px}
+  .map-box{height:22vh;min-height:120px}
+  .scroll-inner{gap:8px}
+  #new-map-screen .big{width:min(300px,80vw);padding:10px;font-size:14px}
+}

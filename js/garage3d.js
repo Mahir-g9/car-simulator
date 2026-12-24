@@ -17,7 +17,7 @@ export function mountGarage(canvas, carDef, options = {}) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b0f16);
+    scene.background = new THREE.Color(0x0e1416);
 
     camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120);
     camera.position.set(0, 2.2, 7.5);
@@ -290,7 +290,7 @@ function buildGarageRoom(scene) {
   }
 
   // Lighting
-  const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x0b0f16, 0.55);
+  const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x0e1416, 0.55);
   scene.add(hemi);
 
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
