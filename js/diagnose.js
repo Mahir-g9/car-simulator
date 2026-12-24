@@ -1,4 +1,6 @@
-import {APP_VERSION, APP_BUILD} from "./version.js";
+import {APP_VERSION as _FILE_VER, APP_BUILD as _FILE_BUILD} from "./version.js";
+const APP_VERSION = (typeof window !== "undefined" && window.__APP_VERSION) || _FILE_VER;
+const APP_BUILD = (typeof window !== "undefined" && window.__APP_BUILD) || _FILE_BUILD;
 
 let errors = [];
 let boundIds = new Set();
