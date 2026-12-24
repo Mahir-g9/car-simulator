@@ -122,14 +122,70 @@ export function initEngine(canvas,opts){
     }
   }
 
-  // Coins
+  // Shiny spinning coins
   coinsGroup=new THREE.Group();scene.add(coinsGroup);coinPickups=[];
-  const cgeo=new THREE.TorusGeometry(.55,.18,8,18);
-  const cmat=new THREE.MeshStandardMaterial({color:0xfbbf24,metalness:.9,roughness:.2,emissive:0x665500,emissiveIntensity:1.2});
+  function makeCoinTexture(){
+    const c=document.createElement("canvas");c.width=128;c.height=128;
+    const ctx=c.getContext("2d");
+    const g=ctx.createRadialGradient(64,64,8,64,64,64);
+    g.addColorStop(0,"#fff9d6");
+    g.addColorStop(0.45,"#ffd84a");
+    g.addColorStop(0.85,"#d99a00");
+    g.addColorStop(1,"#7a5200");
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(64,64,60,0,Math.PI*2);ctx.fill();
+    // Inner embossed ring
+    ctx.strokeStyle="rgba(255,245,180,.9)";ctx.lineWidth=5;
+    ctx.beginPath();ctx.arc(64,64,44,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle="rgba(120,80,0,.55)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(64,64,41,0,Math.PI*2);ctx.stroke();
+    // Embossed C
+    ctx.font="bold 58px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillStyle="rgba(110,72,0,.85)";ctx.fillText("C",67,68);
+    ctx.fillStyle="rgba(255,250,210,.95)";ctx.fillText("C",64,64);
+    // Sparkle highlights
+    ctx.fillStyle="rgba(255,255,255,.9)";
+    ctx.beginPath();ctx.arc(40,38,5,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(46,32,2.5,0,Math.PI*2);ctx.fill();
+    const tex=new THREE.CanvasTexture(c);
+    tex.colorSpace=THREE.SRGBColorSpace;
+    return tex;
+  }
+  const coinFaceTex=makeCoinTexture();
+  const coinEdgeMat=new THREE.MeshStandardMaterial({
+    color:0xf5b800, metalness:1.0, roughness:0.18, emissive:0x6b4600, emissiveIntensity:0.45
+  });
+  const coinFaceMat=new THREE.MeshStandardMaterial({
+    map:coinFaceTex, metalness:0.95, roughness:0.15,
+    emissive:0xffc400, emissiveIntensity:0.35, envMapIntensity:1.8
+  });
+  // Cylinder rotated so the textured face points toward camera; gold rim on the side
+  const coinGeo=new THREE.CylinderGeometry(0.62,0.62,0.14,28,1,false);
+  const coinMats=[coinEdgeMat,coinFaceMat,coinFaceMat];
+  // Soft glow sprite behind each coin
+  function makeGlowTex(){
+    const c=document.createElement("canvas");c.width=128;c.height=128;
+    const ctx=c.getContext("2d");
+    const g=ctx.createRadialGradient(64,64,4,64,64,64);
+    g.addColorStop(0,"rgba(255,225,100,.85)");
+    g.addColorStop(0.4,"rgba(255,190,40,.35)");
+    g.addColorStop(1,"rgba(255,170,0,0)");
+    ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+    return new THREE.CanvasTexture(c);
+  }
+  const glowTex=makeGlowTex();
+  const glowMat=new THREE.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.85});
   for(let i=0;i<40;i++){
-    const c=new THREE.Mesh(cgeo,cmat);
-    c.position.set((Math.random()-.5)*280,1.1,(Math.random()-.5)*280);
-    c.userData={collected:false};coinsGroup.add(c);coinPickups.push(c);
+    const coin=new THREE.Group();
+    const body=new THREE.Mesh(coinGeo,coinMats);
+    body.rotation.x=Math.PI/2; // face camera
+    body.castShadow=(gfx==="veryhigh");
+    coin.add(body);
+    const glow=new THREE.Sprite(glowMat);
+    glow.scale.set(2.2,2.2,1);
+    coin.add(glow);
+    coin.position.set((Math.random()-.5)*280,1.25,(Math.random()-.5)*280);
+    coin.userData={collected:false,sparkle:Math.random()*Math.PI*2};
+    coinsGroup.add(coin);coinPickups.push(coin);
   }
 
   if(gfx==="veryhigh"){
@@ -221,9 +277,22 @@ function loop(now){
     terrain.update(carState.x,carState.z,camera);
     traffic.update(dt,carState.x,carState.z);
     for(const c of coinPickups){
-      if(c.userData.collected){if(Math.hypot(c.position.x-carState.x,c.position.z-carState.z)>300){c.userData.collected=false;c.visible=true;c.position.set(carState.x+(Math.random()-.5)*260,1.1,carState.z+(Math.random()-.5)*260);}continue;}
-      c.rotation.y+=dt*3;
-      if(Math.hypot(c.position.x-carState.x,c.position.z-carState.z)<2.6){c.userData.collected=true;c.visible=false;coinCount++;if(onCoin)onCoin(coinCount);}
+      const distC=Math.hypot(c.position.x-carState.x,c.position.z-carState.z);
+      if(c.userData.collected){
+        if(distC>300){
+          c.userData.collected=false;c.visible=true;
+          c.position.set(carState.x+(Math.random()-.5)*260,1.25,carState.z+(Math.random()-.5)*260);
+        }
+        continue;
+      }
+      c.rotation.y+=dt*4.5;                       // bright spin
+      c.position.y=1.25+Math.sin(now*0.004+c.userData.sparkle)*0.18; // gentle bob
+      const pulse=0.85+Math.sin(now*0.008+c.userData.sparkle)*0.15;
+      c.children.forEach(ch=>{ if(ch.isSprite) ch.material.opacity = 0.75*pulse; });
+      if(distC<2.6){
+        c.userData.collected=true;c.visible=false;coinCount++;
+        if(onCoin)onCoin(coinCount);
+      }
     }
     updateTimeOfDay(timeOfDay);
     const kmh=Math.round(carState.speed*3.6);const el=document.getElementById("speed-readout");if(el)el.textContent=`${kmh} km/h`;
