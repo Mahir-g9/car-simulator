@@ -274,3 +274,94 @@ function setupDriveControls(){
 
 window.addEventListener("resize",()=>engine.resize());
 loadMeta().then(()=>show("menu"));
+
+// --- 7-feature wiring ---
+let currentViewMode = 0;
+let gameCoins = 0;
+
+document.getElementById("view-btn").addEventListener("click", () => {
+  currentViewMode = engine.toggleView();
+  const icon = document.querySelector("#view-btn i");
+  if (icon) {
+    icon.className = currentViewMode === 0 ? "fa-solid fa-eye"
+                  : currentViewMode === 1 ? "fa-solid fa-car"
+                  : "fa-solid fa-satellite-dish";
+  }
+});
+
+// Nitro button hold
+const nitroBtn = document.getElementById("nitro-btn");
+const nitroDown = (e) => { e.preventDefault(); engine.setNitro(true); nitroBtn.classList.add("active"); };
+const nitroUp = () => { engine.setNitro(false); nitroBtn.classList.remove("active"); };
+nitroBtn.addEventListener("pointerdown", nitroDown);
+nitroBtn.addEventListener("pointerup", nitroUp);
+nitroBtn.addEventListener("pointercancel", nitroUp);
+nitroBtn.addEventListener("pointerleave", nitroUp);
+window.addEventListener("keydown", (e) => { if (e.code === "ShiftLeft" || e.code === "ShiftRight") engine.setNitro(true); });
+window.addEventListener("keyup", (e) => { if (e.code === "ShiftLeft" || e.code === "ShiftRight") engine.setNitro(false); });
+
+// Expose HUD updaters via global hooks so engine can call them
+window.__updateCoins = (n) => {
+  gameCoins = n;
+  const el = document.getElementById("coin-game-count");
+  if (el) el.textContent = n;
+};
+window.__updateNitro = (v) => {
+  const el = document.getElementById("nitro-fill");
+  if (el) el.style.width = `${Math.round(v * 100)}%`;
+};
+
+// Pause → Change Car picker
+const carPicker = document.getElementById("car-picker");
+document.getElementById("change-car-btn").addEventListener("click", () => {
+  const list = document.getElementById("car-picker-list");
+  list.innerHTML = "";
+  for (const id of Object.keys(CAR_CATALOG)) {
+    const c = CAR_CATALOG[id];
+    const btn = document.createElement("button");
+    btn.textContent = c.name;
+    btn.className = id === currentCar ? "primary" : "";
+    btn.addEventListener("click", async () => {
+      currentCar = id;
+      await setMeta("currentCar", id);
+      carPicker.classList.add("hidden");
+      document.getElementById("pause-menu").classList.add("hidden");
+      // Swap specs live — re-init engine at same position
+      const st = engine.getCarState();
+      const specs = getCarStats(currentCar, upgrades[currentCar] || {});
+      const maps = await listMaps();
+      const m = maps.find(x => x.id === currentMapId);
+      if (m) {
+        engine.initEngine(document.getElementById("game-canvas"), {
+          gfx: m.gfx, envMode: m.env, brightness: m.brightness,
+          originLat: m.start[0], originLng: m.start[1],
+          specs, saveCb: (pos) => savePos(currentMapId, pos),
+          startX: st.x, startZ: st.z, startHeading: st.heading,
+          viewMode: currentViewMode, timeOfDay: parseFloat(document.getElementById("time-of-day")?.value || 0.5),
+          onCoin: window.__updateCoins, onNitro: window.__updateNitro
+        });
+        engine.setDriving(true);
+      }
+    });
+    list.appendChild(btn);
+  }
+  document.getElementById("pause-menu").classList.add("hidden");
+  carPicker.classList.remove("hidden");
+});
+document.getElementById("car-picker-close").addEventListener("click", () => {
+  carPicker.classList.add("hidden");
+  document.getElementById("pause-menu").classList.remove("hidden");
+});
+
+// On Leave: persist coins earned in-game to wallet
+const origLeaveHandler = document.getElementById("leave-btn").onclick;
+document.getElementById("leave-btn").addEventListener("click", async () => {
+  if (gameCoins > 0) {
+    coins += gameCoins;
+    await setMeta("coins", coins);
+    const el = document.getElementById("coin-count");
+    if (el) el.textContent = coins;
+    gameCoins = 0;
+    window.__updateCoins(0);
+  }
+});

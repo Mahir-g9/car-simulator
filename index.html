@@ -97,6 +97,14 @@
   <label class="row">Brightness
     <input id="brightness" type="range" min="0.4" max="2" step="0.05" value="1"/>
   </label>
+  <label class="row">Time of Day
+    <select id="time-of-day">
+      <option value="0.25">Morning</option>
+      <option value="0.5" selected>Noon</option>
+      <option value="0.75">Sunset</option>
+      <option value="0.95">Night</option>
+    </select>
+  </label>
   <button class="big primary" id="save-play">Save &amp; Play</button>
   <button class="big" data-go="album">Back</button>
 </section>
@@ -104,17 +112,30 @@
 <section id="game-screen" class="screen">
   <canvas id="game-canvas"></canvas>
   <div id="hud-top">
-    <button id="pause-btn" class="hud-card icon-btn"><i class="fa-solid fa-pause"></i></button>
-    <div class="hud-card" id="speed-readout">0 km/h</div>
+    <div class="hud-left">
+      <button id="pause-btn" class="hud-card icon-btn"><i class="fa-solid fa-pause"></i></button>
+      <button id="view-btn" class="hud-card icon-btn" title="Switch view"><i class="fa-solid fa-eye"></i></button>
+    </div>
+    <div class="hud-right">
+      <div class="hud-card" id="coin-hud"><i class="fa-solid fa-coins"></i> <span id="coin-game-count">0</span></div>
+      <div class="hud-card" id="speed-readout">0 km/h</div>
+    </div>
   </div>
+  <div id="nitro-wrap" class="hud-card"><div class="nitro-label"><i class="fa-solid fa-fire"></i> NITRO</div><div class="nitro-bar"><div id="nitro-fill"></div></div></div>
   <div id="pause-menu" class="hidden">
     <button id="resume-btn"><i class="fa-solid fa-play"></i> Resume</button>
     <button data-go="new-map"><i class="fa-solid fa-sliders"></i> Settings</button>
-    <button data-go="garage"><i class="fa-solid fa-car"></i> Change Car</button>
+    <button id="change-car-btn"><i class="fa-solid fa-car"></i> Change Car</button>
     <button id="leave-btn" class="warn"><i class="fa-solid fa-right-from-bracket"></i> Leave</button>
+  </div>
+  <div id="car-picker" class="hidden">
+    <h3>Choose Car</h3>
+    <div id="car-picker-list"></div>
+    <button id="car-picker-close">Cancel</button>
   </div>
   <div id="wheel-zone"><div id="steering-wheel"><div id="wheel-triangle"></div></div></div>
   <div id="pedals-zone">
+    <button id="nitro-btn" class="pedal-btn nitro"><i class="fa-solid fa-fire"></i> N2O</button>
     <button id="gas-btn" class="pedal-btn">GO</button>
     <button id="brake-btn" class="pedal-btn">BRAKE</button>
   </div>
