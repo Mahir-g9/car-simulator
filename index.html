@@ -13,18 +13,57 @@
 </script>
 </head>
 <body>
+
+<!-- 0. HOME -->
 <section id="menu-screen" class="screen active">
-  <h1>Car Simulator</h1><p class="sub">HTML Edition</p>
-  <button class="big primary" data-go="garage">Play</button>
-  <button class="big" data-go="settings-menu">Settings</button>
+  <div class="home-brand">
+    <i class="fa-solid fa-car-side brand-icon"></i>
+    <h1>Car Simulator</h1>
+    <p class="sub">HTML Edition</p>
+  </div>
+  <button class="big primary" data-go="garage" id="home-play-btn">Play</button>
+  <button class="big warn-outline" id="home-exit-btn"><i class="fa-solid fa-right-from-bracket"></i> Exit</button>
 </section>
-<section id="garage-screen" class="screen">
-  <h2>Garage</h2><div id="garage-list"></div>
-  <button class="big primary" data-go="album">Play</button>
-  <button class="big" data-go="menu">Back</button>
+
+<!-- 1. GARAGE -->
+<section id="garage-screen" class="screen garage-layout">
+  <header class="garage-top">
+    <button class="icon-btn" data-go="menu"><i class="fa-solid fa-arrow-left"></i></button>
+    <div class="garage-title">Garage</div>
+    <button class="coin-pill" id="garage-upgrade-btn"><i class="fa-solid fa-screwdriver-wrench"></i> Upgrade</button>
+    <div class="coin-pill" id="coin-display"><i class="fa-solid fa-coins"></i> <span id="coin-count">0</span></div>
+  </header>
+
+  <div id="upgrade-panel" class="upgrade-panel hidden">
+    <div class="upgrade-panel-head">
+      <strong><i class="fa-solid fa-screwdriver-wrench"></i> Car Upgrades</strong>
+      <button id="upgrade-close" class="icon-btn"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="upgrade-list"></div>
+  </div>
+
+  <main class="garage-body">
+    <div id="garage-car-preview">
+      <i class="fa-solid fa-car-side car-hero-icon"></i>
+      <div id="garage-car-name">Default</div>
+      <div id="garage-car-specs" class="specs-chips"></div>
+    </div>
+    <div id="garage-list"></div>
+  </main>
+
+  <footer class="garage-footer">
+    <button class="fab-play" data-go="album"><i class="fa-solid fa-play"></i> Play</button>
+    <button class="fab-back" data-go="menu"><i class="fa-solid fa-arrow-left"></i> Back</button>
+  </footer>
 </section>
+
+<!-- 2. ALBUM -->
 <section id="album-screen" class="screen">
-  <header class="album-head"><h2>Album</h2><button id="album-kebab" class="icon-btn"><i class="fa-solid fa-ellipsis-vertical"></i></button></header>
+  <header class="album-head">
+    <button class="icon-btn" data-go="garage"><i class="fa-solid fa-arrow-left"></i></button>
+    <h2>Album</h2>
+    <button id="album-kebab" class="icon-btn"><i class="fa-solid fa-ellipsis-vertical"></i></button>
+  </header>
   <div id="album-kebab-menu" class="kebab-menu hidden">
     <button id="import-json"><i class="fa-solid fa-file-import"></i> Import JSON</button>
     <button id="export-json"><i class="fa-solid fa-file-export"></i> Export JSON</button>
@@ -34,25 +73,58 @@
   <button class="big" data-go="garage">Back</button>
   <input id="import-file" type="file" accept=".json" hidden/>
 </section>
+
+<!-- 3. NEW MAP / SETTINGS -->
 <section id="new-map-screen" class="screen">
   <h2>New Map</h2>
-  <label class="row">Mode<select id="map-mode"><option value="manual">Use Map (pick start &amp; end)</option><option value="auto">Auto chunk generation from map roads</option></select></label>
+  <label class="row">Mode
+    <select id="map-mode">
+      <option value="manual">Use Map (pick start &amp; end)</option>
+      <option value="auto">Auto chunk generation from map roads</option>
+    </select>
+  </label>
   <div id="map" class="map-box"></div>
-  <label class="row">Environment<select id="env-mode"><option value="jungle">Jungle</option><option value="buildings">Buildings</option></select></label>
-  <label class="row">Graphics<select id="gfx-mode"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="veryhigh">Very High (RTX)</option></select></label>
-  <label class="row">Brightness<input id="brightness" type="range" min="0.4" max="2" step="0.05" value="1"/></label>
+  <label class="row">Environment
+    <select id="env-mode">
+      <option value="jungle">Jungle</option>
+      <option value="buildings">Buildings</option>
+    </select>
+  </label>
+  <label class="row">Graphics
+    <select id="gfx-mode">
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+      <option value="veryhigh">Very High (RTX)</option>
+    </select>
+  </label>
+  <label class="row">Brightness
+    <input id="brightness" type="range" min="0.4" max="2" step="0.05" value="1"/>
+  </label>
   <button class="big primary" id="save-play">Save &amp; Play</button>
   <button class="big" data-go="album">Back</button>
 </section>
+
+<!-- 4. GAME -->
 <section id="game-screen" class="screen">
   <canvas id="game-canvas"></canvas>
-  <div id="hud-top"><button id="pause-btn" class="hud-card icon-btn"><i class="fa-solid fa-pause"></i></button><div class="hud-card" id="speed-readout">0 km/h</div></div>
+  <div id="hud-top">
+    <button id="pause-btn" class="hud-card icon-btn"><i class="fa-solid fa-pause"></i></button>
+    <div class="hud-card" id="speed-readout">0 km/h</div>
+  </div>
   <div id="pause-menu" class="hidden">
-    <button id="resume-btn">Resume</button><button data-go="new-map">Settings</button><button data-go="garage">Change Car</button><button id="leave-btn">Leave</button>
+    <button id="resume-btn"><i class="fa-solid fa-play"></i> Resume</button>
+    <button data-go="new-map"><i class="fa-solid fa-sliders"></i> Settings</button>
+    <button data-go="garage"><i class="fa-solid fa-car"></i> Change Car</button>
+    <button id="leave-btn" class="warn"><i class="fa-solid fa-right-from-bracket"></i> Leave</button>
   </div>
   <div id="wheel-zone"><div id="steering-wheel"><div id="wheel-triangle"></div></div></div>
-  <div id="pedals-zone"><button id="gas-btn" class="pedal-btn">GO</button><button id="brake-btn" class="pedal-btn">BRAKE</button></div>
+  <div id="pedals-zone">
+    <button id="gas-btn" class="pedal-btn">GO</button>
+    <button id="brake-btn" class="pedal-btn">BRAKE</button>
+  </div>
 </section>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

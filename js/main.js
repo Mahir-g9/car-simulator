@@ -1,8 +1,14 @@
 import {initMap,getPick,resetPick} from "./maps.js";
-import {listMaps,saveMap,savePos,getPos,exportAll,importAll} from "./store.js";
+import {listMaps,saveMap,savePos,getPos,getMeta,setMeta,exportAll,importAll} from "./store.js";
+import {CAR_CATALOG,UPGRADE_KEYS,getCarStats} from "./cars.js";
 import * as engine from "./engine.js";
+
 const screens=[...document.querySelectorAll(".screen")];
-let currentCar="default",currentMapId=null;
+let currentCar="default";
+let currentMapId=null;
+let coins=0;
+let upgrades={}; // { carId: { topSpeed: lvl, ... } }
+
 function show(name){
   screens.forEach(s=>s.classList.remove("active"));
   document.getElementById(`${name}-screen`).classList.add("active");
@@ -10,9 +16,53 @@ function show(name){
   if(name==="new-map")setupNewMap();
   if(name==="garage")refreshGarage();
 }
+
+async function loadMeta(){
+  coins = await getMeta("coins", 0);
+  upgrades = await getMeta("upgrades", {});
+  currentCar = await getMeta("currentCar", "default");
+  document.getElementById("coin-count").textContent = coins;
+}
+async function addCoins(n){
+  coins += n;
+  document.getElementById("coin-count").textContent = coins;
+  await setMeta("coins", coins);
+}
+
+// Navigation
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.go)));
-document.getElementById("resume-btn").addEventListener("click",()=>{document.getElementById("pause-menu").classList.add("hidden");engine.setPaused(false);});
-document.getElementById("pause-btn").addEventListener("click",()=>{document.getElementById("pause-menu").classList.remove("hidden");engine.setPaused(true);});
+
+// Home screen Play: fullscreen + rotate on direct tap
+document.getElementById("home-play-btn").addEventListener("click", async ()=>{
+  try{
+    const el=document.documentElement;
+    if(el.requestFullscreen) await el.requestFullscreen();
+    else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  }catch(_){}
+  if(innerHeight>innerWidth){
+    alert("Please rotate your phone to landscape for the best view.");
+  }
+  show("garage");
+});
+
+// Home screen Exit
+document.getElementById("home-exit-btn").addEventListener("click", ()=>{
+  window.close();
+  setTimeout(()=>{
+    try{ window.open("about:blank","_self"); window.close(); }catch(_){}
+    alert("You can now close this tab.");
+  }, 80);
+});
+
+// Pause menu
+document.getElementById("resume-btn").addEventListener("click",()=>{
+  document.getElementById("pause-menu").classList.add("hidden");
+  engine.setPaused(false);
+});
+document.getElementById("pause-btn").addEventListener("click",()=>{
+  document.getElementById("pause-menu").classList.remove("hidden");
+  engine.setPaused(true);
+});
 document.getElementById("leave-btn").addEventListener("click",async()=>{
   engine.setDriving(false);
   const s=engine.getCarState();
@@ -20,11 +70,94 @@ document.getElementById("leave-btn").addEventListener("click",async()=>{
   document.getElementById("pause-menu").classList.add("hidden");
   show("album");
 });
+
+// Garage rendering
 function refreshGarage(){
   const list=document.getElementById("garage-list");
-  list.innerHTML=`<div class="car-card ${currentCar==="default"?"sel":""}" data-car="default"><i class="fa-solid fa-car"></i><div>Default</div></div>`;
-  list.querySelectorAll(".car-card").forEach(c=>c.addEventListener("click",()=>{currentCar=c.dataset.car;refreshGarage();}));
+  list.innerHTML="";
+  for(const id of Object.keys(CAR_CATALOG)){
+    const c=CAR_CATALOG[id];
+    const card=document.createElement("div");
+    card.className="car-card"+(id===currentCar?" sel":"");
+    card.innerHTML=`<i class="fa-solid ${c.icon}"></i><div>${c.name}</div>`;
+    card.addEventListener("click",async ()=>{
+      currentCar=id;
+      await setMeta("currentCar",id);
+      refreshGarage();
+    });
+    list.appendChild(card);
+  }
+  const active=CAR_CATALOG[currentCar]||CAR_CATALOG.default;
+  document.getElementById("garage-car-name").textContent=active.name;
+  document.querySelector("#garage-car-preview .car-hero-icon").className=`fa-solid ${active.icon} car-hero-icon`;
+  const stats=getCarStats(currentCar,upgrades[currentCar]||{});
+  const chips=document.getElementById("garage-car-specs");
+  chips.innerHTML=`
+    <span class="spec-chip">Top ${stats.topSpeed} m/s</span>
+    <span class="spec-chip">Accel ${stats.accel}</span>
+    <span class="spec-chip">Grip ${stats.grip}</span>
+    <span class="spec-chip">Turn ${stats.turnRate}</span>
+    <span class="spec-chip">Spring ${stats.spring.toFixed(2)}</span>
+    <span class="spec-chip">Susp ${stats.suspension.toFixed(2)}</span>
+    <span class="spec-chip">Nitro ${stats.nitro.toFixed(2)}</span>
+  `;
+  document.getElementById("coin-count").textContent=coins;
 }
+
+// Upgrades panel
+const upgradePanel=document.getElementById("upgrade-panel");
+document.getElementById("garage-upgrade-btn").addEventListener("click",()=>{
+  renderUpgradePanel();
+  upgradePanel.classList.remove("hidden");
+});
+document.getElementById("upgrade-close").addEventListener("click",()=>upgradePanel.classList.add("hidden"));
+
+function renderUpgradePanel(){
+  const carUpgrades=upgrades[currentCar]||(upgrades[currentCar]={});
+  const base=CAR_CATALOG[currentCar].base;
+  const list=document.getElementById("upgrade-list");
+  list.innerHTML="";
+  for(const def of UPGRADE_KEYS){
+    const lvl=carUpgrades[def.key]||0;
+    const maxLvl=Math.round(def.max/def.step);
+    const pct=Math.min(100,Math.round((lvl/maxLvl)*100));
+    const nextCost=def.cost*(lvl+1);
+    const curVal=base[def.key]+lvl*def.step;
+    const row=document.createElement("div");
+    row.className="upgrade-row";
+    row.innerHTML=`
+      <div class="upgrade-row-top">
+        <span>${def.label}</span>
+        <span>${curVal.toFixed(2)} ${def.unit} · Lv ${lvl}/${maxLvl}</span>
+      </div>
+      <div class="upgrade-bar"><div class="upgrade-fill" style="width:${pct}%"></div></div>
+      <div class="upgrade-actions">
+        <button class="primary" data-up="${def.key}" ${lvl>=maxLvl||coins<nextCost?"disabled":""}>
+          ${lvl>=maxLvl?"MAX":`Upgrade (${nextCost} <i class="fa-solid fa-coins"></i>)`}
+        </button>
+      </div>
+    `;
+    list.appendChild(row);
+  }
+  list.querySelectorAll("[data-up]").forEach(btn=>{
+    btn.addEventListener("click",async ()=>{
+      const key=btn.dataset.up;
+      const def=UPGRADE_KEYS.find(d=>d.key===key);
+      const cur=carUpgrades[key]||0;
+      const maxLvl=Math.round(def.max/def.step);
+      const cost=def.cost*(cur+1);
+      if(cur>=maxLvl||coins<cost)return;
+      coins-=cost;
+      carUpgrades[key]=cur+1;
+      await setMeta("coins",coins);
+      await setMeta("upgrades",upgrades);
+      refreshGarage();
+      renderUpgradePanel();
+    });
+  });
+}
+
+// Album
 async function refreshAlbum(){
   const grid=document.getElementById("album-grid"),maps=await listMaps();
   grid.innerHTML="";
@@ -32,7 +165,8 @@ async function refreshAlbum(){
   maps.forEach(m=>{
     const d=document.createElement("div");d.className="album-card";
     d.innerHTML=`<strong>${m.name||"Untitled"}</strong><small>${m.mode} · ${m.env}</small><small>${new Date(m.created).toLocaleDateString()}</small>`;
-    d.addEventListener("click",()=>startGame(m.id));grid.appendChild(d);
+    d.addEventListener("click",()=>startGame(m.id));
+    grid.appendChild(d);
   });
 }
 document.getElementById("album-kebab").addEventListener("click",()=>document.getElementById("album-kebab-menu").classList.toggle("hidden"));
@@ -48,6 +182,8 @@ document.getElementById("import-file").addEventListener("change",async(e)=>{
   try{const n=await importAll(await f.text());alert(`Imported ${n} map(s)`);refreshAlbum();}catch(err){alert("Import failed: "+err.message);}
   document.getElementById("album-kebab-menu").classList.add("hidden");
 });
+
+// New Map
 let newMapPick={start:null,end:null,mode:"manual"};
 function setupNewMap(){
   resetPick();newMapPick={start:null,end:null,mode:"manual"};
@@ -64,26 +200,25 @@ document.getElementById("save-play").addEventListener("click",async()=>{
   if(!pick.start){alert("Pick a start point on the map");return;}
   const id="map_"+Date.now();
   const entry={id,name:`Map ${new Date().toLocaleTimeString()}`,mode,env,gfx,brightness,start:[pick.start.lat,pick.start.lng],end:pick.end?[pick.end.lat,pick.end.lng]:null,created:Date.now()};
-  await saveMap(entry);startGame(id);
+  await saveMap(entry);
+  startGame(id);
 });
+
 async function startGame(id){
   const maps=await listMaps(),m=maps.find(x=>x.id===id);if(!m)return;
   currentMapId=id;show("game");
   const canvas=document.getElementById("game-canvas");
   const saved=await getPos(id);
   const start=m.start;
-  const R=6378137,originLat=start[0],originLng=start[1];
-  const opts={gfx:m.gfx,envMode:m.env,brightness:m.brightness,originLat,originLng,saveCb:(pos)=>savePos(id,pos)};
-  if(saved){
-    const dLat=(start[0]-originLat)*Math.PI/180;
-    opts.startX=saved.x;opts.startZ=saved.z;opts.startHeading=saved.heading||0;
-  }
+  const specs=getCarStats(currentCar,upgrades[currentCar]||{});
+  const opts={gfx:m.gfx,envMode:m.env,brightness:m.brightness,originLat:start[0],originLng:start[1],specs,saveCb:(pos)=>savePos(id,pos)};
+  if(saved){opts.startX=saved.x;opts.startZ=saved.z;opts.startHeading=saved.heading||0;}
   engine.initEngine(canvas,opts);
   engine.setDriving(true);
   setupDriveControls();
-  try{await document.documentElement.requestFullscreen();}catch(_){}
-  if(innerHeight>innerWidth)alert("Rotate your phone to landscape for best view");
 }
+
+// Drive controls
 let controlsBound=false,wheelAngle=0,dragging=false,lastPointerAngle=0;
 function setupDriveControls(){
   if(controlsBound)return;controlsBound=true;
@@ -102,5 +237,6 @@ function setupDriveControls(){
   brakeBtn.addEventListener("pointercancel",()=>{engine.setBrake(false);brakeBtn.classList.remove("active");});
   setInterval(()=>{if(!dragging){const rs=240;if(Math.abs(wheelAngle)<rs*.03)wheelAngle=0;else wheelAngle-=Math.sign(wheelAngle)*rs*.03;wheelEl.style.transform=`rotate(${wheelAngle}deg)`;engine.setSteer(wheelAngle);}},30);
 }
+
 window.addEventListener("resize",()=>engine.resize());
-show("menu");
+loadMeta().then(()=>show("menu"));

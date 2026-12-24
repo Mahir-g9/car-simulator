@@ -1,4 +1,4 @@
-:root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#22c55e;--danger:#ef4444;--info:#38bdf8;--radius:12px;--tap:44px}
+:root{--bg:#0f1115;--panel:#181c26;--panel2:#222938;--line:#2a3142;--txt:#e6edf7;--sub:#93a4bd;--accent:#22c55e;--danger:#ef4444;--info:#38bdf8;--gold:#facc15;--radius:12px;--tap:44px}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,sans-serif;overflow:hidden}
 .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:var(--bg);z-index:1}
@@ -11,7 +11,46 @@ button{border:none;border-radius:var(--radius);padding:12px 18px;font-weight:700
 button.big{width:min(320px,86vw);font-size:17px}
 button.primary{background:var(--accent);color:#06130a}
 button.warn{background:var(--danger);color:#fff}
+button.warn-outline{background:transparent;color:#fca5a5;border:1px solid rgba(239,68,68,.5)}
 .icon-btn{min-width:var(--tap);min-height:var(--tap);padding:8px 12px;display:grid;place-items:center;font-size:18px}
+
+/* HOME */
+.home-brand{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:12px}
+.brand-icon{font-size:54px;color:var(--info);filter:drop-shadow(0 0 18px rgba(56,189,248,.45))}
+
+/* GARAGE */
+.garage-layout{padding:0;justify-content:space-between;gap:0}
+.garage-top{width:100%;display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--panel);border-bottom:1px solid var(--line);z-index:30}
+.garage-title{font-weight:800;font-size:18px;margin-right:auto}
+.coin-pill{display:flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:700;min-height:var(--tap)}
+#coin-display i{color:var(--gold)}
+#garage-upgrade-btn i{color:var(--info)}
+.garage-body{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;overflow:auto}
+#garage-car-preview{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.car-hero-icon{font-size:82px;color:var(--info);filter:drop-shadow(0 10px 24px rgba(56,189,248,.25))}
+#garage-car-name{font-size:20px;font-weight:800}
+.specs-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:320px}
+.spec-chip{font-size:11px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 9px;color:var(--sub)}
+#garage-list{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.car-card{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:12px 16px;min-width:118px;text-align:center;transition:border-color .2s,transform .15s}
+.car-card.sel{border-color:var(--accent);transform:translateY(-2px)}
+.car-card i{font-size:26px;color:var(--info)}
+.garage-footer{width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--panel);border-top:1px solid var(--line)}
+.fab-play{background:var(--accent);color:#06130a;border-radius:999px;padding:14px 28px;font-size:17px;display:flex;align-items:center;gap:8px}
+.fab-back{background:var(--panel2);border-radius:999px;padding:14px 22px;display:flex;align-items:center;gap:8px}
+
+/* UPGRADE PANEL */
+.upgrade-panel{position:absolute;inset:0;background:rgba(15,17,21,.97);z-index:35;display:flex;flex-direction:column;padding:14px;overflow:auto}
+.upgrade-panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:16px}
+#upgrade-list{display:flex;flex-direction:column;gap:10px}
+.upgrade-row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.upgrade-row-top{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700}
+.upgrade-bar{height:8px;background:#0f1115;border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+.upgrade-fill{height:100%;background:linear-gradient(90deg,var(--info),var(--accent))}
+.upgrade-actions{display:flex;gap:8px}
+.upgrade-actions button{flex:1;padding:8px;font-size:13px}
+
+/* ALBUM */
 .album-head{width:100%;display:flex;align-items:center;justify-content:space-between;max-width:520px}
 .kebab-menu{position:absolute;top:60px;right:24px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;z-index:50}
 .kebab-menu button{background:transparent;padding:10px 14px;text-align:left;display:flex;gap:10px;align-items:center}
@@ -21,16 +60,14 @@ button.warn{background:var(--danger);color:#fff}
 .row{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--sub);width:min(520px,92vw)}
 .row select,.row input[type=range]{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px}
 .map-box{width:min(520px,92vw);height:34vh;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
-#garage-list{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-.car-card{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:14px 18px;min-width:140px;text-align:center}
-.car-card.sel{border-color:var(--accent)}
-.car-card i{font-size:28px;color:var(--info)}
+
+/* GAME */
 #game-screen{padding:0}
 #game-canvas{width:100%;height:100%;display:block}
 #hud-top{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:25}
 .hud-card{background:rgba(15,17,21,.72);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px 12px;font-size:13px;pointer-events:auto}
 #pause-menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(11,14,20,.92);z-index:40}
-#pause-menu button{width:min(260px,80vw);font-size:17px}
+#pause-menu button{width:min(260px,80vw);font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}
 #wheel-zone{position:fixed;left:22px;bottom:22px;width:156px;height:156px;z-index:25}
 #steering-wheel{width:100%;height:100%;border-radius:50%;border:14px solid #090a0d;position:relative;box-shadow:0 0 0 2px rgba(255,255,255,.16);transform:rotate(0deg);will-change:transform}
 #wheel-triangle{position:absolute;top:-11px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:16px solid #ef4444}
