@@ -29,6 +29,8 @@ async function loadMeta(){
 
 // --- FULLSCREEN + ROTATE (works on every Play button tap) ---
 function requestFSAndRotate(){
+  const isFS = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+  if (isFS) return; // already fullscreen — do nothing
   const el = document.documentElement;
   const fsCall =
     el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) :
