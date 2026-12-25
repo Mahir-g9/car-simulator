@@ -68,15 +68,27 @@ async function loadMeta() {
   if (el) el.textContent = coins;
 }
 
-function requestFSAndRotate() {
+function isStandalone(){
+  try {
+    if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    if (navigator.standalone === true) return true;
+    if (document.referrer && document.referrer.startsWith("android-app://")) return true;
+  } catch(_){}
+  return false;
+}
+let __fsEverAttempted = false;
+function requestFSAndRotate(){
+  if (isStandalone()) return;
+  if (__fsEverAttempted) return;
+  __fsEverAttempted = true;
   const isFS = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
   if (isFS) return;
   const el = document.documentElement;
-  const fsCall = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+  const fsCall = el.requestFullscreen
+    ? el.requestFullscreen({ navigationUI: "hide" })
+    : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
   const afterFS = () => {
-    try {
-      if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
-    } catch (_) {}
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(()=>{}); } catch(_){}
   };
   if (fsCall && fsCall.then) fsCall.then(afterFS).catch(afterFS);
   else afterFS();
