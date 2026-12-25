@@ -25,8 +25,8 @@
 
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
-<meta name="app-version" content="v1.4.0">
-<script>window.__APP_VERSION = "v1.4.0"; window.__APP_BUILD = "2025-02-19";</script>
+<meta name="app-version" content="v1.5.0">
+<script>window.__APP_VERSION = "v1.5.0"; window.__APP_BUILD = "2025-02-20";</script>
 <title>Car Simulator — HTML Edition</title>
 <meta name="theme-color" content="#f97316">
 <meta name="mobile-web-app-capable" content="yes">
@@ -38,7 +38,7 @@
 <link rel="icon" type="image/jpeg" href="icons/icon-192.jpg">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
-<link rel="stylesheet" href="style/style.css?v=v1.4.0"/>
+<link rel="stylesheet" href="style/style.css?v=v1.5.0"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
@@ -167,6 +167,19 @@
 
 <section id="game-screen" class="screen">
   <canvas id="game-canvas"></canvas>
+  <div id="game-loading" class="hidden">
+    <div class="gl-box">
+      <div class="gl-title">Car Simulator</div>
+      <div class="gl-sub" id="gl-status">Preparing map…</div>
+      <div class="gl-bar"><div id="gl-fill"></div></div>
+      <div class="gl-steps" id="gl-steps">
+        <span data-step="fetch">Map data</span>
+        <span data-step="chunks">Chunks</span>
+        <span data-step="car">Car &amp; Traffic</span>
+      </div>
+    </div>
+  </div>
+
   <div id="hud-top">
     <div class="hud-left">
       <button id="pause-btn" class="hud-card icon-btn"><i class="fa-solid fa-pause"></i></button>
@@ -227,7 +240,7 @@
     };
 
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=12", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=14", { updateViaCache: "none" })
         .then(reg => {
           console.log("SW v9 registered");
           safeUpdate(reg);
@@ -259,6 +272,6 @@
     console.log("[PWA] beforeinstallprompt fired");
   });
 </script>
-<script type="module" src="js/main.js?v=v1.4.0"></script>
+<script type="module" src="js/main.js?v=v1.5.0"></script>
 </body>
 </html>

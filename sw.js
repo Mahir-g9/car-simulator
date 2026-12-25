@@ -1,14 +1,8 @@
-// SW v9 — pass-through, no aggressive caching
+// Network-first Service Worker — never serves stale code, enables PWA install
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => {
-  e.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.map(k => caches.delete(k)));
-    await self.clients.claim();
-  })());
-});
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
-  // Network-first, fallback to cache only if offline
+  if (e.request.method !== "GET") return;
   e.respondWith(
     fetch(e.request).catch(() => caches.match(e.request))
   );

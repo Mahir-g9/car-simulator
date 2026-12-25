@@ -6,25 +6,26 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { createTerrain } from "./terrain.js";
 import { createTraffic } from "./traffic.js";
 import { CAR_CATALOG } from "./cars.js";
+import { buildCarModel } from "./car3d.js";
 
-// ===== State (all declared at module scope so strict-mode never throws) =====
-let renderer, scene, camera, carRig, terrain, traffic, sun, hemi, moon;
-let skyDome = null, sunMesh = null, moonMesh = null, stars = null;
+let renderer, scene, camera, carRig, carModel, terrain, traffic, sun, hemi;
+let moon, skyDome = null, sunMesh = null, moonMesh = null, stars = null;
 let composer = null, pmrem = null, envTex = null, bloomPass = null;
 let coinsGroup = null, coinPickups = [];
 let carId = "default";
-let carState = { x: 0, y: 1.35, z: 0, heading: 0, vx: 0, vz: 0, speed: 0, lateral: 0, springY: 0, springV: 0 };
+let upgrades = {};
+let carState = { x: 0, y: 0, z: 0, heading: 0, vx: 0, vz: 0, speed: 0, lateral: 0, springY: 0, springV: 0 };
 let isDriving = false, paused = false, gasHeld = false, brakeHeld = false, steer = 0, nitroOn = false;
 let lastT = 0, gfx = "low", brightness = 1, saveCb = null, saveTimer = 0;
 let carSpecs = { topSpeed: 42, accel: 28, grip: 7.5, driftGrip: 2.4, turnRate: 2.15, driftTurn: 2.65, spring: 1.0, suspension: 1.0, nitro: 1.0 };
 let nitro = 1.0, viewMode = 0, timeOfDay = 0.5, envMode = "jungle";
 let onCoin = null, onNitro = null, coinCount = 0;
 
-// Reused colours (zero per-frame allocations)
 const _skyColor = new THREE.Color();
 const _sunColor = new THREE.Color();
 const _domeColor = new THREE.Color();
 let _todTimer = 0;
+let _nightFactor = 0;
 
 export function initEngine(canvas, opts) {
   gfx = opts.gfx || "low";
@@ -36,44 +37,31 @@ export function initEngine(canvas, opts) {
   timeOfDay = opts.timeOfDay !== undefined ? opts.timeOfDay : 0.5;
   envMode = opts.envMode || "jungle";
   carId = opts.carId || "default";
+  upgrades = opts.upgrades || {};
   if (opts.specs) carSpecs = { ...carSpecs, ...opts.specs };
   nitro = 1.0; nitroOn = false; coinCount = 0;
+  paused = false; isDriving = false;
 
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "default" });
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio, gfx === "low" ? 0.75 : gfx === "medium" ? 1.0 : gfx === "high" ? 1.25 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-  // ===== Stage 8: Post-processing tone mapping =====
   renderer.toneMapping = gfx === "veryhigh" ? THREE.ACESFilmicToneMapping : THREE.ReinhardToneMapping;
   renderer.toneMappingExposure = 1.05 * brightness;
   renderer.shadowMap.enabled = (gfx === "veryhigh");
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x161b22, gfx === "low" ? 0.007 : 0.0038);
+  scene.fog = new THREE.FogExp2(0x161b22, gfx === "low" ? 0.0065 : 0.0034);
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 1400);
   carRig = new THREE.Group();
   carRig.add(camera);
   scene.add(carRig);
 
-  // ===== Stage 1: Car hood/dashboard matching garage car =====
   const carDef = CAR_CATALOG[carId] || CAR_CATALOG.default;
-  const bodyColor = carDef.color || 0x22c55e;
-  const hood = new THREE.Mesh(
-    new THREE.BoxGeometry(1.45, 0.07, 0.75),
-    new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.65, roughness: 0.28 })
-  );
-  hood.position.set(0, -0.78, -1.72);
-  carRig.add(hood);
-  const dash = new THREE.Mesh(
-    new THREE.BoxGeometry(1.32, 0.14, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x111418, metalness: 0.35, roughness: 0.65 })
-  );
-  dash.position.set(0, -0.69, -1.88);
-  carRig.add(dash);
+  carModel = buildCarModel(carDef, upgrades);
+  carRig.add(carModel);
 
-  // ===== Stage 4 + 5: Environment reflections & lighting =====
   if (gfx === "veryhigh" || gfx === "high") {
     pmrem = new THREE.PMREMGenerator(renderer);
     envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -99,7 +87,7 @@ export function initEngine(canvas, opts) {
   scene.add(sun);
   scene.add(sun.target);
 
-  // ===== Stage 6: Atmosphere — gradient sky dome =====
+  // Sky dome
   const skyCanvas = document.createElement("canvas");
   skyCanvas.width = 512; skyCanvas.height = 512;
   const sctx = skyCanvas.getContext("2d");
@@ -110,27 +98,17 @@ export function initEngine(canvas, opts) {
   skyGrad.addColorStop(1, "#8a6748");
   sctx.fillStyle = skyGrad;
   sctx.fillRect(0, 0, 512, 512);
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
   skyDome = new THREE.Mesh(
     new THREE.SphereGeometry(600, 32, 16),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false })
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(skyCanvas), side: THREE.BackSide, depthWrite: false, fog: false })
   );
   scene.add(skyDome);
 
-  // Sun + Moon meshes (Stage 5)
-  sunMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(12, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xf5e6c8, fog: false })
-  );
+  sunMesh = new THREE.Mesh(new THREE.SphereGeometry(12, 20, 20), new THREE.MeshBasicMaterial({ color: 0xf5e6c8, fog: false }));
   scene.add(sunMesh);
-
-  moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(9, 20, 20),
-    new THREE.MeshBasicMaterial({ color: 0xc8d0dc, fog: false })
-  );
+  moonMesh = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 20), new THREE.MeshBasicMaterial({ color: 0xc8d0dc, fog: false }));
   scene.add(moonMesh);
 
-  // ===== Stage 7: Weather — stars at night =====
   if (gfx !== "low") {
     const sgeo = new THREE.BufferGeometry();
     const sv = [];
@@ -143,21 +121,22 @@ export function initEngine(canvas, opts) {
     scene.add(stars);
   }
 
-  // ===== Stage 7: Distant mountain ring for depth (jungle/env) =====
-  const ringMat = new THREE.MeshStandardMaterial({ color: 0x323840, roughness: 0.95 });
-  for (let i = 0; i < 10; i++) {
-    const ang = (i / 10) * Math.PI * 2;
-    const h = 70 + (i % 3) * 30;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(80, h, 6), ringMat);
-    m.position.set(Math.cos(ang) * 480, h / 2 - 10, Math.sin(ang) * 480);
-    scene.add(m);
+  // Distant mountain ring ONLY in jungle mode (no pyramids in city)
+  if (envMode === "jungle") {
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x323840, roughness: 0.95 });
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      const h = 70 + (i % 3) * 30;
+      const m = new THREE.Mesh(new THREE.ConeGeometry(80, h, 6), ringMat);
+      m.position.set(Math.cos(ang) * 480, h / 2 - 10, Math.sin(ang) * 480);
+      scene.add(m);
+    }
   }
 
-  // ===== Terrain & traffic =====
   terrain = createTerrain(scene, opts.originLat, opts.originLng, envMode, gfx);
-  traffic = createTraffic(scene, envMode === "buildings" ? gfx : "off");
+  traffic = createTraffic(scene, envMode === "buildings" ? gfx : "off", envMode);
 
-  // ===== Coins =====
+  // Coins
   coinsGroup = new THREE.Group();
   scene.add(coinsGroup);
   coinPickups = [];
@@ -178,7 +157,6 @@ export function initEngine(canvas, opts) {
     coinPickups.push(coin);
   }
 
-  // ===== Stage 8: Post-processing composer (veryhigh only) =====
   if (gfx === "veryhigh") {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
@@ -194,8 +172,67 @@ export function initEngine(canvas, opts) {
     carState.z = opts.startZ;
     carState.heading = opts.startHeading || 0;
   }
+  carState.y = 0;
+  carRig.position.set(carState.x, 0.05, carState.z);
+  carRig.rotation.y = carState.heading;
   updateTimeOfDay(timeOfDay);
+  updateCameraForView();
   return { renderer, scene, camera };
+}
+
+export async function preloadStart(onProgress) {
+  if (terrain && terrain.preload) {
+    await terrain.preload(carState.x, carState.z, (pct, msg) => {
+      if (onProgress) onProgress(pct, msg);
+    });
+  }
+  if (onProgress) onProgress(97, "Preparing car & traffic...");
+  updateCameraForView();
+  if (renderer && scene && camera) renderer.render(scene, camera);
+  return true;
+}
+
+export function setCar(newCarId, newSpecs, newUpgrades) {
+  carId = newCarId || "default";
+  if (newSpecs) carSpecs = { ...carSpecs, ...newSpecs };
+  upgrades = newUpgrades || {};
+  if (carRig && carModel) {
+    carRig.remove(carModel);
+    carModel.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+        else o.material.dispose();
+      }
+    });
+    const carDef = CAR_CATALOG[carId] || CAR_CATALOG.default;
+    carModel = buildCarModel(carDef, upgrades);
+    carRig.add(carModel);
+    updateCameraForView();
+  }
+  return carModel;
+}
+
+function updateCameraForView() {
+  if (!camera || !carModel) return;
+  const ud = carModel.userData || {};
+  const hideList = ud.hideInFP || [];
+  const isFP = viewMode === 0;
+  for (const m of hideList) m.visible = !isFP;
+  if (ud.interior) ud.interior.visible = isFP;
+  if (ud.shadowBlob) ud.shadowBlob.visible = (viewMode !== 0 && gfx !== "veryhigh");
+
+  if (viewMode === 0) {
+    camera.position.set(0.42, 1.28, 0.20);
+    camera.rotation.set(-0.03, 0, 0);
+  } else if (viewMode === 1) {
+    camera.position.set(0, 2.75, 7.2);
+    camera.rotation.set(-0.2, 0, 0);
+  } else {
+    camera.position.set(0, 17, 0.01);
+    camera.rotation.set(-Math.PI / 2, 0, 0);
+  }
+  camera.updateProjectionMatrix();
 }
 
 function updateTimeOfDay(t) {
@@ -203,6 +240,7 @@ function updateTimeOfDay(t) {
   const sunHeight = Math.sin(angle);
   const dayF = Math.max(0, sunHeight);
   const sunsetF = Math.max(0, 1 - Math.abs(sunHeight)) * (t > 0.6 || t < 0.35 ? 1 : 0);
+  _nightFactor = Math.max(0, 1 - dayF * 2.5);
 
   if (sunMesh) { sunMesh.position.set(Math.cos(angle) * 480, Math.sin(angle) * 360, -200); sunMesh.visible = sunHeight > -0.1; }
   if (moonMesh) { moonMesh.position.set(-Math.cos(angle) * 480, -Math.sin(angle) * 360, 200); moonMesh.visible = sunHeight < 0.15; }
@@ -238,13 +276,26 @@ function updateTimeOfDay(t) {
   }
 }
 
-export function setDriving(v) { isDriving = v; if (v) { lastT = performance.now(); requestAnimationFrame(loop); } }
-export function setPaused(v) { paused = v; if (!v) lastT = performance.now(); }
+export function setDriving(v) {
+  isDriving = v;
+  if (v) {
+    lastT = performance.now();
+    requestAnimationFrame(loop);
+  }
+}
+export function setPaused(v) {
+  paused = v;
+  if (!v) lastT = performance.now();
+}
 export function setGas(v) { gasHeld = v; }
 export function setBrake(v) { brakeHeld = v; }
 export function setSteer(v) { steer = v; }
 export function setNitro(v) { nitroOn = !!v; }
-export function toggleView() { viewMode = (viewMode + 1) % 3; return viewMode; }
+export function toggleView() {
+  viewMode = (viewMode + 1) % 3;
+  updateCameraForView();
+  return viewMode;
+}
 export function setTimeOfDay(t) { timeOfDay = t; updateTimeOfDay(t); }
 export function setBrightness(v) {
   brightness = v;
@@ -272,7 +323,7 @@ function loop(now) {
     let forwardSpeed = carState.vx * fwdX + carState.vz * fwdZ;
     let lateralSpeed = carState.vx * rightX + carState.vz * rightZ;
 
-    if (throttle > 0) forwardSpeed += carSpecs.accel * (nitroOn ? 1.8 : 1) * dt;
+    if (throttle > 0) forwardSpeed += carSpecs.accel * (nitroOn ? 1.8 * carSpecs.nitro : 1) * dt;
     if (braking > 0) forwardSpeed -= (forwardSpeed > 0.5 ? 44 : 16) * dt;
     if (!throttle && !braking) forwardSpeed *= Math.pow(0.52, dt);
     forwardSpeed = Math.max(-12, Math.min(carSpecs.topSpeed * (nitroOn ? 1.35 : 1), forwardSpeed));
@@ -297,17 +348,50 @@ function loop(now) {
     const k = 22 * carSpecs.spring, damp = 6.5 * carSpecs.suspension;
     carState.springV += ((targetSpring - carState.springY) * k - carState.springV * damp) * dt;
     carState.springY += carState.springV * dt;
-    carState.y = 1.35 + carState.springY;
+    carState.y = carState.springY;
 
-    carRig.position.set(carState.x, carState.y, carState.z);
+    carRig.position.set(carState.x, 0.05 + carState.springY, carState.z);
     carRig.rotation.y = carState.heading;
     carRig.rotation.z = carState.springY * 0.4;
 
-    if (viewMode === 0) { camera.position.set(0, 0.02, -0.1); camera.rotation.set(-0.01, 0, 0); }
-    else if (viewMode === 1) { camera.position.set(0, 2.4, 6.5); camera.rotation.set(-0.18, 0, 0); }
-    else { camera.position.set(0, 14, 0.01); camera.rotation.set(-Math.PI / 2, 0, 0); }
+    // Update car model details (wheels, steering wheel, nitro flames, headlights)
+    if (carModel && carModel.userData) {
+      const ud = carModel.userData;
+      if (ud.wheels) {
+        const roll = (forwardSpeed / 0.45) * dt;
+        for (const w of ud.wheels) {
+          if (w.userData.isFront) w.rotation.y = steerNorm * 0.45;
+          if (w.userData.spin) w.userData.spin.rotation.x += roll;
+        }
+      }
+      if (ud.steeringWheel) {
+        ud.steeringWheel.rotation.z = -steer * (Math.PI / 180) * 1.2;
+      }
+      if (ud.nitroFlames) {
+        const show = nitroOn && throttle > 0;
+        for (const f of ud.nitroFlames) {
+          f.visible = show;
+          if (show) {
+            f.scale.set(1 + Math.sin(now * 0.04) * 0.15, 1 + Math.sin(now * 0.05) * 0.2, 1);
+          }
+        }
+      }
+      if (ud.headlights) {
+        const hlIntensity = _nightFactor > 0.35 ? 2.4 : 0.8;
+        for (const hl of ud.headlights) hl.intensity = hlIntensity;
+      }
+    }
 
-    camera.rotation.z = -lateralSpeed * 0.01;
+    if (viewMode === 0) {
+      camera.position.set(0.42, 1.28, 0.20);
+      camera.rotation.set(-0.03, 0, -lateralSpeed * 0.01);
+    } else if (viewMode === 1) {
+      camera.position.set(0, 2.75, 7.2);
+      camera.rotation.set(-0.2, 0, -lateralSpeed * 0.01);
+    } else {
+      camera.position.set(0, 17, 0.01);
+      camera.rotation.set(-Math.PI / 2, 0, 0);
+    }
     camera.fov = 68 + Math.min(10, carState.speed * 0.22);
     camera.updateProjectionMatrix();
 
@@ -334,9 +418,11 @@ function loop(now) {
       }
     }
 
-    // Throttled time-of-day update (4×/sec)
     _todTimer += dt;
-    if (_todTimer > 0.25) { _todTimer = 0; updateTimeOfDay(timeOfDay); }
+    if (_todTimer > 0.25) {
+      _todTimer = 0;
+      updateTimeOfDay(timeOfDay);
+    }
 
     const kmh = Math.round(carState.speed * 3.6);
     const el = document.getElementById("speed-readout");

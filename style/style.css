@@ -658,3 +658,28 @@ body.gfx-veryhigh::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
   opacity: 0.55;
 }
+
+/* ===== Game Loading Screen ===== */
+#game-loading {
+  position: fixed; inset: 0; z-index: 35;
+  background: rgba(14, 16, 19, 0.96);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  backdrop-filter: blur(8px);
+}
+.gl-box {
+  width: min(360px, 88vw);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px 20px 18px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.55);
+  text-align: center;
+}
+.gl-title { font-size: 18px; font-weight: 800; letter-spacing: .4px; margin-bottom: 4px; }
+.gl-sub { font-size: 12px; color: var(--sub); margin-bottom: 14px; min-height: 16px; }
+.gl-bar { height: 8px; background: #0d1014; border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+#gl-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #4a7c82, #c98a3e); transition: width .18s var(--ease-out, ease); }
+.gl-steps { display: flex; justify-content: space-between; margin-top: 12px; font-size: 11px; color: var(--sub); gap: 6px; }
+.gl-steps span { flex: 1; padding: 4px 2px; border-radius: 6px; border: 1px solid transparent; }
+.gl-steps span.done { color: #e4e7ea; border-color: var(--accent); background: rgba(201,138,62,.12); }
