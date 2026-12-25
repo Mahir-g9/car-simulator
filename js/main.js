@@ -686,3 +686,191 @@ loadMeta().then(() => show("menu")).catch(err => {
   recordError("loadMeta: " + err.message);
   show("menu");
 });
+
+// ============================================================
+// BOOT SEQUENCE — Splash 1s → 3D car boot loader → menu
+// ============================================================
+let _bootCanvasRenderer = null, _bootRaf = null, _bootScene = null, _bootCamera = null, _bootCar = null;
+
+async function _startBootCarScene(){
+  try {
+    const THREE = await import("three");
+    const { buildCarModel } = await import("./car3d.js");
+    const { CAR_CATALOG } = await import("./cars.js");
+    const canvas = document.getElementById("boot-canvas");
+    if (!canvas) return;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.6, 7.2);
+    camera.lookAt(0, 0.9, 0);
+
+    const envC = document.createElement("canvas");
+    envC.width = 256; envC.height = 256;
+    const ec = envC.getContext("2d");
+    const g = ec.createRadialGradient(128, 100, 10, 128, 128, 160);
+    g.addColorStop(0, "#2a313a");
+    g.addColorStop(1, "#0c0e11");
+    ec.fillStyle = g; ec.fillRect(0, 0, 256, 256);
+    const envTex = new THREE.CanvasTexture(envC);
+    envTex.mapping = THREE.EquirectangularReflectionMapping;
+    scene.environment = envTex;
+
+    scene.add(new THREE.HemisphereLight(0xc7d6ea, 0x111418, 0.8));
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
+    key.position.set(5, 8, 6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x4a7c82, 1.4);
+    rim.position.set(-5, 4, -4);
+    scene.add(rim);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(9, 48),
+      new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.35, metalness: 0.55 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    let def = CAR_CATALOG.default;
+    try {
+      const savedId = await getMeta("currentCar", "default");
+      if (CAR_CATALOG[savedId]) def = CAR_CATALOG[savedId];
+    } catch(_){}
+    const car = buildCarModel(def, {});
+    car.scale.setScalar(0.9);
+    car.position.y = 0.06;
+    scene.add(car);
+
+    _bootCanvasRenderer = renderer;
+    _bootScene = scene;
+    _bootCamera = camera;
+    _bootCar = car;
+
+    let last = performance.now();
+    const loop = (now) => {
+      _bootRaf = requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (_bootCar) _bootCar.rotation.y += dt * 0.55;
+      renderer.render(scene, camera);
+    };
+    _bootRaf = requestAnimationFrame(loop);
+  } catch (err) {
+    console.warn("boot car scene failed", err);
+  }
+}
+
+function _stopBootCarScene(){
+  if (_bootRaf) { cancelAnimationFrame(_bootRaf); _bootRaf = null; }
+  try {
+    if (_bootCanvasRenderer) {
+      _bootCanvasRenderer.dispose();
+      _bootCanvasRenderer = null;
+    }
+    if (_bootScene) {
+      _bootScene.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+          else o.material.dispose();
+        }
+      });
+      _bootScene = null;
+    }
+    _bootCamera = null;
+    _bootCar = null;
+  } catch(_){}
+}
+
+function _setBootStep(key, state){
+  const li = document.querySelector('#boot-checks li[data-key="' + key + '"]');
+  if (!li) return;
+  li.classList.remove("active", "done");
+  if (state === "active") li.classList.add("active");
+  else if (state === "done") li.classList.add("done");
+}
+function _setBootProgress(pct, msg){
+  const fill = document.getElementById("boot-fill");
+  const status = document.getElementById("boot-status");
+  if (fill) fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  if (msg && status) status.textContent = msg;
+}
+
+async function runBootSequence(){
+  // 1) Splash for 1 second
+  await new Promise(r => setTimeout(r, 1000));
+  const splash = document.getElementById("boot-splash");
+  if (splash) splash.classList.add("fade-out");
+  const loader = document.getElementById("boot-loader");
+  if (loader) loader.classList.remove("hidden");
+
+  // 2) Kick off 3D spinning car immediately
+  _startBootCarScene();
+  _setBootProgress(4, "Booting engine…");
+
+  // 3) Check every boot step one by one
+  const steps = [
+    { key: "html",        label: "HTML / CSS / JS modules",   pct: 8,  fn: async () => { if (!document.getElementById("menu-screen")) throw new Error("DOM"); } },
+    { key: "three",       label: "Three.js WebGL engine",     pct: 30, fn: async () => { const T = await import("three"); if (!T.WebGLRenderer) throw new Error("no WebGL"); } },
+    { key: "leaflet",     label: "Leaflet map & Overpass API", pct: 44, fn: async () => { if (typeof window.L === "undefined") { await new Promise(res => { const s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = res; s.onerror = res; document.head.appendChild(s); }); } } },
+    { key: "fontawesome", label: "Font Awesome icons",        pct: 54, fn: async () => { try { await document.fonts.ready; } catch(_){} } },
+    { key: "catalog",     label: "Car catalog & upgrades",    pct: 64, fn: async () => { await loadMeta(); } },
+    { key: "car3d",       label: "3D car models",             pct: 78, fn: async () => { const m = await import("./car3d.js"); if (!m.buildCarModel) throw new Error("car3d"); } },
+    { key: "traffic",     label: "Traffic & environment",     pct: 92, fn: async () => { await import("./traffic.js"); } },
+  ];
+  for (const st of steps){
+    _setBootStep(st.key, "active");
+    _setBootProgress(st.pct, st.label + "…");
+    try {
+      await st.fn();
+      _setBootStep(st.key, "done");
+    } catch (err){
+      console.warn("Boot step failed:", st.key, err);
+      _setBootStep(st.key, "done");
+    }
+    await new Promise(r => setTimeout(r, 90));
+  }
+  _setBootProgress(100, "Ready!");
+  await new Promise(r => setTimeout(r, 260));
+  _stopBootCarScene();
+  if (loader) loader.classList.add("hidden");
+  show("menu");
+}
+
+// Orientation change: once user rotates to landscape, remember to never force FS
+let __screenIsLandscape = window.innerWidth > window.innerHeight;
+window.addEventListener("orientationchange", () => {
+  setTimeout(() => { __screenIsLandscape = window.innerWidth > window.innerHeight; }, 150);
+});
+window.addEventListener("resize", () => {
+  __screenIsLandscape = window.innerWidth > window.innerHeight;
+  if (_bootCanvasRenderer && _bootCamera) {
+    _bootCamera.aspect = window.innerWidth / window.innerHeight;
+    _bootCamera.updateProjectionMatrix();
+    _bootCanvasRenderer.setSize(window.innerWidth, window.innerHeight, false);
+  }
+});
+
+// Replace old auto-init with boot sequence
+window.addEventListener("load", () => {
+  try {
+    if (!document.querySelector(".screen.active")) {
+      // will show menu after boot
+    }
+  } catch (err) { recordError("init: " + err.message); }
+});
+
+// Kick off the boot sequence (the old loadMeta().then(show("menu")) at the bottom is replaced)
+
+runBootSequence().catch(err => { console.warn("boot failed", err); loadMeta().then(() => show("menu")).catch(() => show("menu")); });

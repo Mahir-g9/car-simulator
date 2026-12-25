@@ -25,8 +25,8 @@
 
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
-<meta name="app-version" content="v1.5.0">
-<script>window.__APP_VERSION = "v1.5.0"; window.__APP_BUILD = "2025-02-20";</script>
+<meta name="app-version" content="v1.6.0">
+<script>window.__APP_VERSION = "v1.6.0"; window.__APP_BUILD = "2025-02-21";</script>
 <title>Car Simulator — HTML Edition</title>
 <meta name="theme-color" content="#f97316">
 <meta name="mobile-web-app-capable" content="yes">
@@ -38,13 +38,48 @@
 <link rel="icon" type="image/jpeg" href="icons/icon-192.jpg">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
-<link rel="stylesheet" href="style/style.css?v=v1.5.0"/>
+<link rel="stylesheet" href="style/style.css?v=v1.6.0"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
 </script>
 </head>
 <body>
+
+<!-- ===== Boot Splash 1s: Powered by HTML ===== -->
+<div id="boot-splash">
+  <div class="splash-inner">
+    <svg class="html-logo" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M8 6h48l-4.5 52L32 62 12.5 58 8 6z" fill="#c98a3e"/>
+      <path d="M32 12v44l15-3.6L51 12H32z" fill="#a36f2c"/>
+      <path d="M24 22h16l-.7 8H23.4l.6 7H38l-.6 7H22l-.7-8 .7-8z" fill="#121417"/>
+    </svg>
+    <div class="splash-text">
+      <span class="splash-powered">Powered by</span>
+      <span class="splash-html">HTML</span>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 3D Spinning Car Boot Loader ===== -->
+<div id="boot-loader" class="hidden">
+  <canvas id="boot-canvas"></canvas>
+  <div class="boot-ui">
+    <div class="boot-title">Car Simulator</div>
+    <div class="boot-status" id="boot-status">Initializing engine…</div>
+    <div class="boot-bar"><div id="boot-fill"></div></div>
+    <ul class="boot-checks" id="boot-checks">
+      <li data-key="html"><i class="fa-solid fa-circle-notch"></i><span>HTML / CSS / JS modules</span></li>
+      <li data-key="three"><i class="fa-solid fa-circle-notch"></i><span>Three.js WebGL engine</span></li>
+      <li data-key="leaflet"><i class="fa-solid fa-circle-notch"></i><span>Leaflet map &amp; Overpass API</span></li>
+      <li data-key="fontawesome"><i class="fa-solid fa-circle-notch"></i><span>Font Awesome icons</span></li>
+      <li data-key="catalog"><i class="fa-solid fa-circle-notch"></i><span>Car catalog &amp; upgrades</span></li>
+      <li data-key="car3d"><i class="fa-solid fa-circle-notch"></i><span>3D car models</span></li>
+      <li data-key="traffic"><i class="fa-solid fa-circle-notch"></i><span>Traffic &amp; environment</span></li>
+    </ul>
+  </div>
+</div>
+
 
 <section id="menu-screen" class="screen active">
   <div class="home-brand">
@@ -240,7 +275,7 @@
     };
 
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=14", { updateViaCache: "none" })
+      navigator.serviceWorker.register("./sw.js?v=15", { updateViaCache: "none" })
         .then(reg => {
           console.log("SW v9 registered");
           safeUpdate(reg);
@@ -272,6 +307,6 @@
     console.log("[PWA] beforeinstallprompt fired");
   });
 </script>
-<script type="module" src="js/main.js?v=v1.5.0"></script>
+<script type="module" src="js/main.js?v=v1.6.0"></script>
 </body>
 </html>
