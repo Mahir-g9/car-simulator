@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import * as BufferGeometryUtils from "three/addons/utils/BufferGeometryUtils.js";
 
 const CHUNK = 120;
-const RADIUS = 3;
-const UNLOAD = 6;
+const RADIUS = 2; // 5x5 base + ahead prefetch
+const UNLOAD = 5;
 const OVERPASS_MIRRORS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
@@ -36,8 +37,10 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
   let areaCenterX = 0;
   let areaCenterZ = 0;
   let areaFetchPromise = null;
+  let allRoadSegments = []; // {ax,az,bx,bz,w} for snapping & minimap
 
-  function makeAsphaltTexture(isWet) {
+  // ===== Procedural textures (Stage 3 & 4) =====
+  function makeAsphaltTextures(isWet) {
     const c = document.createElement("canvas");
     c.width = 512; c.height = 512;
     const x = c.getContext("2d");
@@ -48,16 +51,10 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
       x.fillStyle = `rgba(${g},${g + 2},${g + 5},${0.2 + Math.random() * 0.35})`;
       x.fillRect(Math.random() * 512, Math.random() * 512, 1.5, 1.5);
     }
-    for (let i = 0; i < 16; i++) {
-      x.fillStyle = `rgba(${Math.random() < 0.5 ? 10 : 46},${Math.random() < 0.5 ? 12 : 48},${Math.random() < 0.5 ? 14 : 52},0.12)`;
-      x.beginPath();
-      x.arc(Math.random() * 512, Math.random() * 512, 30 + Math.random() * 70, 0, Math.PI * 2);
-      x.fill();
-    }
-    x.fillStyle = "rgba(0,0,0,0.22)";
+    x.fillStyle = "rgba(0,0,0,0.24)";
     x.fillRect(130, 0, 54, 512);
     x.fillRect(328, 0, 54, 512);
-    x.fillStyle = "rgba(195,168,98,0.72)";
+    x.fillStyle = "rgba(195,168,98,0.75)";
     for (let y = 0; y < 512; y += 64) x.fillRect(250, y, 12, 38);
     x.fillStyle = "rgba(175,178,182,0.45)";
     x.fillRect(6, 0, 3, 512);
@@ -75,12 +72,45 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
       }
       x.stroke();
     }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(1, 10);
-    t.anisotropy = 4;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+    const colorTex = new THREE.CanvasTexture(c);
+    colorTex.wrapS = colorTex.wrapT = THREE.RepeatWrapping;
+    colorTex.repeat.set(1, 8);
+    colorTex.anisotropy = 4;
+    colorTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Normal map for bumpy asphalt & sun glint
+    const nc = document.createElement("canvas");
+    nc.width = 256; nc.height = 256;
+    const nctx = nc.getContext("2d");
+    nctx.fillStyle = "rgb(128,128,255)";
+    nctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 6000; i++) {
+      const dx = (Math.random() - 0.5) * 40;
+      const dy = (Math.random() - 0.5) * 40;
+      nctx.fillStyle = `rgb(${128 + dx | 0},${128 + dy | 0},245)`;
+      nctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    const normalTex = new THREE.CanvasTexture(nc);
+    normalTex.wrapS = normalTex.wrapT = THREE.RepeatWrapping;
+    normalTex.repeat.set(2, 16);
+
+    // Roughness map (wet puddles vs dry)
+    const rc = document.createElement("canvas");
+    rc.width = 256; rc.height = 256;
+    const rctx = rc.getContext("2d");
+    rctx.fillStyle = "#999";
+    rctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 30; i++) {
+      rctx.fillStyle = `rgba(30,30,30,${0.25 + Math.random() * 0.3})`;
+      rctx.beginPath();
+      rctx.ellipse(Math.random() * 256, Math.random() * 256, 15 + Math.random() * 35, 8 + Math.random() * 20, Math.random() * 3, 0, Math.PI * 2);
+      rctx.fill();
+    }
+    const roughTex = new THREE.CanvasTexture(rc);
+    roughTex.wrapS = roughTex.wrapT = THREE.RepeatWrapping;
+    roughTex.repeat.set(1, 8);
+
+    return { colorTex, normalTex, roughTex };
   }
 
   function makeGrassTexture() {
@@ -121,28 +151,37 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
     return t;
   }
 
-  const isWet = gfx === "veryhigh";
-  const texAsphalt = makeAsphaltTexture(isWet);
+  const isWet = (gfx === "veryhigh" || gfx === "high");
+  const { colorTex, normalTex, roughTex } = makeAsphaltTextures(gfx === "veryhigh");
   const texGrass = makeGrassTexture();
   const texWin = makeWindowTexture(6, 8, gfx !== "low");
 
+  // ===== Materials (Stage 2 & 4) =====
   const mats = {
     asphaltWide: new THREE.MeshStandardMaterial({
-      map: texAsphalt,
-      roughness: isWet ? 0.34 : 0.86,
-      metalness: isWet ? 0.45 : 0.08
+      map: colorTex,
+      normalMap: normalTex,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughnessMap: roughTex,
+      roughness: gfx === "veryhigh" ? 0.28 : 0.82,
+      metalness: gfx === "veryhigh" ? 0.62 : (gfx === "high" ? 0.32 : 0.08),
+      envMapIntensity: gfx === "veryhigh" ? 2.1 : (gfx === "high" ? 1.3 : 0.5)
     }),
     asphaltMed: new THREE.MeshStandardMaterial({
-      map: texAsphalt,
+      map: colorTex,
+      normalMap: normalTex,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: roughTex,
       color: 0xcfd3d8,
-      roughness: isWet ? 0.38 : 0.88,
-      metalness: isWet ? 0.38 : 0.06
+      roughness: gfx === "veryhigh" ? 0.32 : 0.85,
+      metalness: gfx === "veryhigh" ? 0.52 : (gfx === "high" ? 0.25 : 0.06),
+      envMapIntensity: gfx === "veryhigh" ? 1.8 : 0.5
     }),
     sidewalk: new THREE.MeshStandardMaterial({ color: 0x63676e, roughness: 0.9 }),
-    bridgeDeck: new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.6, metalness: 0.3 }),
-    bridgeRail: new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.45, metalness: 0.65 }),
+    bridgeDeck: new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.55, metalness: 0.35 }),
+    bridgeRail: new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.4, metalness: 0.65 }),
     water: new THREE.MeshPhysicalMaterial({
-      color: 0x1d3b4a, roughness: 0.12, metalness: 0.35,
+      color: 0x1d3b4a, roughness: 0.1, metalness: 0.35,
       transmission: 0.35, transparent: true, opacity: 0.82
     }),
     grass: new THREE.MeshStandardMaterial({ map: texGrass, roughness: 0.95, metalness: 0 }),
@@ -152,14 +191,14 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
     trunk: new THREE.MeshStandardMaterial({ color: 0x4e3a2c, roughness: 0.9 }),
     leaf: new THREE.MeshStandardMaterial({ color: 0x263d28, roughness: 0.85 }),
     bldg: [
-      new THREE.MeshStandardMaterial({ map: texWin, roughness: 0.78, metalness: 0.12 }),
-      new THREE.MeshStandardMaterial({ color: 0x6d7076, roughness: 0.82, metalness: 0.1 }),
-      new THREE.MeshStandardMaterial({ color: 0x555a62, roughness: 0.8, metalness: 0.12 }),
-      new THREE.MeshStandardMaterial({ color: 0x454a52, roughness: 0.84, metalness: 0.08 }),
-      new THREE.MeshStandardMaterial({ color: 0x7a766e, roughness: 0.8, metalness: 0.1 })
+      new THREE.MeshStandardMaterial({ map: texWin, roughness: 0.72, metalness: 0.18 }),
+      new THREE.MeshStandardMaterial({ color: 0x6d7076, roughness: 0.8, metalness: 0.14 }),
+      new THREE.MeshStandardMaterial({ color: 0x555a62, roughness: 0.78, metalness: 0.16 }),
+      new THREE.MeshStandardMaterial({ color: 0x454a52, roughness: 0.82, metalness: 0.12 }),
+      new THREE.MeshStandardMaterial({ color: 0x7a766e, roughness: 0.78, metalness: 0.14 })
     ],
     roof: new THREE.MeshStandardMaterial({ color: 0x262a2f, roughness: 0.75 }),
-    metal: new THREE.MeshStandardMaterial({ color: 0x70757c, roughness: 0.42, metalness: 0.7 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x70757c, roughness: 0.4, metalness: 0.75 }),
     awning: [
       new THREE.MeshStandardMaterial({ color: 0x8f5a3a, roughness: 0.7 }),
       new THREE.MeshStandardMaterial({ color: 0x3a6f74, roughness: 0.7 }),
@@ -169,16 +208,104 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
     glass: new THREE.MeshStandardMaterial({ color: 0x9bb8c9, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.4 })
   };
   const sharedMats = new Set();
-  Object.values(mats).forEach(v => {
-    if (Array.isArray(v)) v.forEach(m => sharedMats.add(m));
-    else sharedMats.add(v);
-  });
+  Object.values(mats).forEach(v => Array.isArray(v) ? v.forEach(m => sharedMats.add(m)) : sharedMats.add(v));
+
+  // ===== Giant minimap canvas (1024x1024 covering 1600m) =====
+  const MM_SIZE = 1024;
+  const MM_WORLD = 1600;
+  const MM_SCALE = MM_SIZE / MM_WORLD;
+  const minimapCanvas = document.createElement("canvas");
+  minimapCanvas.width = MM_SIZE; minimapCanvas.height = MM_SIZE;
+  const mmCtx = minimapCanvas.getContext("2d");
+
+  function renderGiantMinimap() {
+    mmCtx.fillStyle = envMode === "jungle" ? "#1d2b1f" : "#22262b";
+    mmCtx.fillRect(0, 0, MM_SIZE, MM_SIZE);
+    const cx = MM_SIZE / 2, cy = MM_SIZE / 2;
+    const toMM = (x, z) => [cx + x * MM_SCALE, cy + z * MM_SCALE];
+
+    // Subtle grid
+    mmCtx.strokeStyle = "rgba(255,255,255,0.04)";
+    mmCtx.lineWidth = 1;
+    const step = 120 * MM_SCALE;
+    for (let i = -step; i < MM_SIZE + step; i += step) {
+      mmCtx.beginPath(); mmCtx.moveTo(i, 0); mmCtx.lineTo(i, MM_SIZE); mmCtx.stroke();
+      mmCtx.beginPath(); mmCtx.moveTo(0, i); mmCtx.lineTo(MM_SIZE, i); mmCtx.stroke();
+    }
+
+    if (areaData && areaData.elements) {
+      for (const el of areaData.elements) {
+        if (el.type !== "way" || !el.geometry || el.geometry.length < 2) continue;
+        const tags = el.tags || {};
+        const pts = el.geometry.map(p => toMM(...Object.values(toXZ(p.lat, p.lon))));
+        // water / forest
+        if (tags.natural === "water" || tags.waterway || tags.water) {
+          mmCtx.fillStyle = "#1f4c63";
+          mmCtx.beginPath();
+          mmCtx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) mmCtx.lineTo(pts[i][0], pts[i][1]);
+          mmCtx.closePath();
+          mmCtx.fill();
+        } else if (tags.natural === "wood" || tags.landuse === "forest") {
+          mmCtx.fillStyle = "#233b26";
+          mmCtx.beginPath();
+          mmCtx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) mmCtx.lineTo(pts[i][0], pts[i][1]);
+          mmCtx.closePath();
+          mmCtx.fill();
+        } else if (tags.building && pts.length >= 4) {
+          mmCtx.fillStyle = "#555d66";
+          mmCtx.beginPath();
+          mmCtx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) mmCtx.lineTo(pts[i][0], pts[i][1]);
+          mmCtx.closePath();
+          mmCtx.fill();
+        } else if (tags.highway) {
+          const w = roadWidthFor(tags);
+          mmCtx.strokeStyle = "#0f1216";
+          mmCtx.lineWidth = Math.max(2, w * MM_SCALE * 1.1);
+          mmCtx.lineCap = "round";
+          mmCtx.beginPath();
+          mmCtx.moveTo(pts[0][0], pts[0][1]);
+          for (let i = 1; i < pts.length; i++) mmCtx.lineTo(pts[i][0], pts[i][1]);
+          mmCtx.stroke();
+          mmCtx.strokeStyle = "rgba(201,169,92,0.65)";
+          mmCtx.lineWidth = 1;
+          mmCtx.stroke();
+        }
+      }
+    } else {
+      // Procedural fallback drawn on minimap so it matches the 3D fallback
+      mmCtx.strokeStyle = "#0f1216";
+      mmCtx.lineWidth = 5;
+      if (envMode === "buildings") {
+        const av = 240 * MM_SCALE;
+        for (let x = -MM_WORLD / 2; x <= MM_WORLD / 2; x += 240) {
+          mmCtx.beginPath();
+          mmCtx.moveTo(cx + x * MM_SCALE, 0);
+          mmCtx.lineTo(cx + x * MM_SCALE, MM_SIZE);
+          mmCtx.stroke();
+          mmCtx.beginPath();
+          mmCtx.moveTo(0, cy + x * MM_SCALE);
+          mmCtx.lineTo(MM_SIZE, cy + x * MM_SCALE);
+          mmCtx.stroke();
+        }
+      } else {
+        mmCtx.beginPath();
+        for (let x = -MM_WORLD / 2; x <= MM_WORLD / 2; x += 20) {
+          const z = Math.sin(x * 0.022) * 36;
+          const [mx, my] = toMM(x, z);
+          if (x === -MM_WORLD / 2) mmCtx.moveTo(mx, my); else mmCtx.lineTo(mx, my);
+        }
+        mmCtx.stroke();
+      }
+    }
+  }
 
   function hash(cx, cz) {
     const s = Math.sin(cx * 127.1 + cz * 311.7) * 43758.5453;
     return s - Math.floor(s);
   }
-
   function roadWidthFor(tags) {
     const hw = (tags && tags.highway) || "residential";
     if (hw === "motorway") return 15;
@@ -190,196 +317,46 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
     return 6.5;
   }
 
-  function addRoadSegment(parent, a, b, width, mat, isBridge, hasSidewalk, yOff = 0) {
-    const dx = b.x - a.x, dz = b.z - a.z;
-    const len = Math.hypot(dx, dz);
-    if (len < 0.5) return;
-    const ang = -Math.atan2(dx, dz);
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(width, len), mat);
-    road.rotation.x = -Math.PI / 2;
-    road.rotation.z = ang;
-    road.position.set((a.x + b.x) / 2, (isBridge ? 5.5 : 0.04) + yOff, (a.z + b.z) / 2);
-    road.receiveShadow = (gfx === "veryhigh");
-    parent.add(road);
-
-    if (hasSidewalk && width >= 8 && !isBridge && gfx !== "low") {
-      const nx = -dz / len, nz = dx / len;
-      for (const side of [-1, 1]) {
-        const sw = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, len), mats.sidewalk);
-        sw.rotation.y = ang;
-        sw.position.set(
-          (a.x + b.x) / 2 + nx * side * (width / 2 + 0.75),
-          0.08 + yOff,
-          (a.z + b.z) / 2 + nz * side * (width / 2 + 0.75)
-        );
-        parent.add(sw);
-      }
+  // ===== Geometry merging helpers (Instancing / Merging for Zero Lag) =====
+  function pushTransformedPlane(bucket, w, len, x, y, z, rotZ) {
+    const geo = new THREE.PlaneGeometry(w, len).toNonIndexed();
+    const m = new THREE.Matrix4();
+    const e = new THREE.Euler(-Math.PI / 2, 0, rotZ, "XYZ");
+    m.makeRotationFromEuler(e);
+    m.setPosition(x, y, z);
+    geo.applyMatrix4(m);
+    bucket.push(geo);
+  }
+  function pushTransformedBox(bucket, w, h, d, x, y, z, rotY = 0) {
+    const geo = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    if (rotY) {
+      const m = new THREE.Matrix4().makeRotationY(rotY);
+      m.setPosition(x, y, z);
+      geo.applyMatrix4(m);
+    } else {
+      geo.translate(x, y, z);
     }
-
-    if (isBridge) {
-      const nx = -dz / len, nz = dx / len;
-      for (const side of [-1, 1]) {
-        const rl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, len), mats.bridgeRail);
-        rl.rotation.y = ang;
-        rl.position.set(
-          (a.x + b.x) / 2 + nx * side * (width / 2 + 0.25),
-          6.1,
-          (a.z + b.z) / 2 + nz * side * (width / 2 + 0.25)
-        );
-        parent.add(rl);
-      }
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 5.5, 8), mats.rock);
-      pil.position.set((a.x + b.x) / 2, 2.75, (a.z + b.z) / 2);
-      parent.add(pil);
-    }
+    bucket.push(geo);
+  }
+  function mergeBucket(parent, geos, mat) {
+    if (!geos.length) return null;
+    const merged = BufferGeometryUtils.mergeGeometries(geos, false);
+    geos.forEach(g => g.dispose());
+    if (!merged) return null;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = (gfx === "veryhigh");
+    mesh.receiveShadow = (gfx === "veryhigh");
+    parent.add(mesh);
+    return mesh;
   }
 
-  function addBuildingMesh(parent, w, d, height, avgX, avgZ, matIdx, baseY = 0) {
-    const ww = Math.max(3, w), dd = Math.max(3, d);
-    const bmat = mats.bldg[matIdx % mats.bldg.length];
-    const box = new THREE.Mesh(new THREE.BoxGeometry(ww, height, dd), bmat);
-    box.position.set(avgX, baseY + height / 2, avgZ);
-    box.castShadow = (gfx === "veryhigh");
-    box.receiveShadow = (gfx === "veryhigh");
-    parent.add(box);
-
-    if (height > 10 && gfx !== "low") {
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.3, 0.35, dd + 0.3), mats.roof);
-      roof.position.set(avgX, baseY + height + 0.17, avgZ);
-      parent.add(roof);
-      if (gfx === "veryhigh" && (Math.abs(avgX * 0.1 + avgZ * 0.1) % 1) > 0.5) {
-        const ac = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 1.2), mats.metal);
-        ac.position.set(avgX + 1.2, baseY + height + 0.8, avgZ - 1.0);
-        parent.add(ac);
-      }
-    }
-  }
-
-  function addShop(parent, avgX, avgZ, seed) {
-    const w = 10 + seed * 4;
-    const d = 8 + seed * 3;
-    const h = 4.5 + seed * 2;
-    const shopBody = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, d),
-      mats.bldg[Math.floor(seed * 4) % mats.bldg.length]
-    );
-    shopBody.position.set(avgX, h / 2, avgZ);
-    shopBody.castShadow = (gfx === "veryhigh");
-    parent.add(shopBody);
-
-    const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.6, 0.35, 1.8),
-      mats.awning[Math.floor(seed * 4) % mats.awning.length]
-    );
-    awning.position.set(avgX, h - 0.35, avgZ + d / 2 + 0.7);
-    parent.add(awning);
-
-    const front = new THREE.Mesh(new THREE.BoxGeometry(w - 1.6, h - 1.6, 0.08), mats.glass);
-    front.position.set(avgX, h / 2 - 0.2, avgZ + d / 2 + 0.05);
-    parent.add(front);
-  }
-
-  function addBridgeStructure(parent, cx, cz) {
-    const bridge = new THREE.Group();
-    const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(20, 0.6, 14),
-      mats.bridgeDeck
-    );
-    deck.position.y = 8.5;
-    bridge.add(deck);
-    for (const sx of [-8.5, 8.5]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.0, 8.5, 8), mats.rock);
-      pillar.position.set(sx, 4.25, 0);
-      bridge.add(pillar);
-    }
-    for (const sz of [-6.8, 6.8]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(20, 1.0, 0.3), mats.bridgeRail);
-      rail.position.set(0, 9.35, sz);
-      bridge.add(rail);
-    }
-    bridge.position.set(cx, 0, cz);
-    parent.add(bridge);
-  }
-
-  function addWater(parent, way, cx, cz) {
-    if (!way.geometry || way.geometry.length < 3) return;
-    const pts = way.geometry.map(p => toXZ(p.lat, p.lon));
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const p of pts) {
-      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-      minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
-    }
-    const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
-    if (Math.floor(mx / CHUNK) !== cx || Math.floor(mz / CHUNK) !== cz) return;
-    const w = maxX - minX, d = maxZ - minZ;
-    if (w < 5 || d < 5) return;
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mats.water);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(mx, -1.1, mz);
-    parent.add(water);
-  }
-
-  function addMountain(parent, node, cx, cz) {
-    const p = toXZ(node.lat, node.lon);
-    if (Math.floor(p.x / CHUNK) !== cx || Math.floor(p.z / CHUNK) !== cz) return;
-    const elev = parseFloat(node.tags && node.tags.ele || "200");
-    const h = Math.max(45, Math.min(220, elev * 0.4 + 45));
-    const m = new THREE.Mesh(new THREE.ConeGeometry(h * 0.68, h, 9), mats.rock);
-    m.position.set(p.x, h / 2 - 5, p.z);
-    parent.add(m);
-    if (h > 85) {
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(h * 0.27, h * 0.24, 9), mats.rockSnow);
-      cap.position.set(p.x, h - h * 0.12 - 5, p.z);
-      parent.add(cap);
-    }
-  }
-
-  function addTree(parent, tx, tz, scale) {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.45 * scale, 3.2 * scale, 6), mats.trunk);
-    trunk.position.set(tx, 1.6 * scale, tz);
-    trunk.castShadow = (gfx === "veryhigh");
-    parent.add(trunk);
-    const leaf1 = new THREE.Mesh(new THREE.ConeGeometry(1.9 * scale, 2.8 * scale, 7), mats.leaf);
-    leaf1.position.set(tx, 3.8 * scale, tz);
-    leaf1.castShadow = (gfx === "veryhigh");
-    parent.add(leaf1);
-    const leaf2 = new THREE.Mesh(new THREE.ConeGeometry(1.4 * scale, 2.1 * scale, 7), mats.leaf);
-    leaf2.position.set(tx, 5.3 * scale, tz);
-    parent.add(leaf2);
-  }
-
-  function addForest(parent, way, cx, cz) {
-    if (!way.geometry || way.geometry.length < 3) return;
-    const pts = way.geometry.map(p => toXZ(p.lat, p.lon));
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const p of pts) {
-      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-      minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
-    }
-    const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
-    if (Math.floor(mx / CHUNK) !== cx || Math.floor(mz / CHUNK) !== cz) return;
-    const w = maxX - minX, d = maxZ - minZ;
-    if (w < 6 || d < 6) return;
-    const patch = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mats.grassDark);
-    patch.rotation.x = -Math.PI / 2;
-    patch.position.set(mx, 0.025, mz);
-    parent.add(patch);
-    const numTrees = gfx === "low" ? 0 : gfx === "medium" ? 4 : 8;
-    for (let i = 0; i < numTrees; i++) {
-      addTree(parent, minX + Math.random() * w, minZ + Math.random() * d, 0.8 + Math.random() * 0.5);
-    }
-  }
-
-  function hasUsableOSM(data) {
-    return !!(data && data.elements && data.elements.length >= 20);
-  }
-
+  // ===== OSM Overpass fetch =====
   async function fetchArea(lat, lng) {
     const key = `${Math.round(lat * 100)}:${Math.round(lng * 100)}`;
     const cached = areaCache.get(key);
     if (cached && Date.now() - cached.ts < 1000 * 60 * 60 * 12) return cached.data;
 
-    const lsKey = "cs_osm_" + key;
+    const lsKey = "cs_osm_v2_" + key;
     try {
       const raw = localStorage.getItem(lsKey);
       if (raw) {
@@ -391,8 +368,8 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
       }
     } catch (_) {}
 
-    const d = 0.011;
-    const q = `[out:json][timeout:20];
+    const d = 0.012;
+    const q = `[out:json][timeout:18];
 (
   way["highway"](${lat - d},${lng - d},${lat + d},${lng + d});
   way["building"](${lat - d},${lng - d},${lat + d},${lng + d});
@@ -414,261 +391,391 @@ out geom;`;
         const data = await r.json();
         if (data && data.elements) {
           areaCache.set(key, { data, ts: Date.now() });
-          try {
-            localStorage.setItem(lsKey, JSON.stringify({ data, ts: Date.now() }));
-          } catch (_) {}
+          try { localStorage.setItem(lsKey, JSON.stringify({ data, ts: Date.now() })); } catch (_) {}
           return data;
         }
-      } catch (_) {
-        clearTimeout(timer);
-      }
+      } catch (_) { clearTimeout(timer); }
     }
     return null;
   }
 
-  function buildProceduralBuildings(g, cx, cz) {
-    const centerX = cx * CHUNK, centerZ = cz * CHUNK;
-    const xEdge = centerX + CHUNK / 2;
-    const zEdge = centerZ + CHUNK / 2;
-    const roadMat = mats.asphaltWide;
-
-    // Vertical road along right chunk edge (continuous across chunks)
-    addRoadSegment(
-      g,
-      { x: xEdge, z: centerZ - CHUNK / 2 },
-      { x: xEdge, z: centerZ + CHUNK / 2 },
-      10, roadMat, false, gfx !== "low", 0
-    );
-    // Horizontal road along bottom chunk edge (continuous across chunks)
-    addRoadSegment(
-      g,
-      { x: centerX - CHUNK / 2, z: zEdge },
-      { x: centerX + CHUNK / 2, z: zEdge },
-      10, roadMat, false, gfx !== "low", 0.005
-    );
-
-    const s1 = hash(cx, cz);
-    const s2 = hash(cx + 7, cz - 3);
-    const s3 = hash(cx - 5, cz + 11);
-
-    // Street lamps near corners
-    if (gfx !== "low") {
-      for (const [lx, lz] of [[centerX - 42, centerZ - 42], [centerX + 42, centerZ + 42]]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 7, 6), mats.metal);
-        pole.position.set(lx, 3.5, lz);
-        g.add(pole);
-        const bulb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.35, 8, 8),
-          new THREE.MeshStandardMaterial({ color: 0xfff2cc, emissive: 0xffd98a, emissiveIntensity: 1.6 })
-        );
-        bulb.position.set(lx, 7.0, lz);
-        g.add(bulb);
-      }
+  function hasUsableOSM(data) {
+    if (!data || !data.elements) return false;
+    let roads = 0;
+    for (const el of data.elements) {
+      if (el.type === "way" && el.tags && el.tags.highway) roads++;
     }
+    return roads >= 3;
+  }
 
-    // Bridge structure on some chunks (over intersection/road)
-    if ((Math.abs(cx) + Math.abs(cz)) % 4 === 0) {
-      addBridgeStructure(g, centerX - 30, centerZ - 20);
-    }
-
-    // Shops, towers, park inside block
-    const bCap = gfx === "low" ? 3 : gfx === "medium" ? 5 : gfx === "high" ? 7 : 9;
-    let placed = 0;
-    const positions = [
-      [-28, -22], [18, -26], [-20, 22], [22, 18], [0, 0],
-      [-38, 4], [36, -4], [2, -36], [0, 34]
-    ];
-    for (let i = 0; i < positions.length && placed < bCap; i++) {
-      const [ox, oz] = positions[i];
-      const bx = centerX + ox, bz = centerZ + oz;
-      const seed = hash(cx + i * 13, cz + i * 7);
-      if (i % 3 === 0) {
-        addShop(g, bx, bz, seed);
-      } else if (seed > 0.55) {
-        addBuildingMesh(g, 8 + seed * 8, 8 + seed * 7, 12 + seed * 28, bx, bz, Math.floor(seed * 5));
-      } else if (seed < 0.22 && gfx !== "low") {
-        addTree(g, bx, bz, 0.8 + seed);
-        addTree(g, bx + 4, bz + 3, 0.7 + seed);
-      } else {
-        addBuildingMesh(g, 7 + seed * 5, 7 + seed * 4, 6 + seed * 8, bx, bz, Math.floor(seed * 5));
+  // Collect all road segments from OSM for snapping & minimap
+  function indexRoads(data) {
+    allRoadSegments = [];
+    if (!data || !data.elements) return;
+    for (const el of data.elements) {
+      if (el.type === "way" && el.tags && el.tags.highway && el.geometry && el.geometry.length >= 2) {
+        const w = roadWidthFor(el.tags);
+        for (let i = 0; i < el.geometry.length - 1; i++) {
+          const a = toXZ(el.geometry[i].lat, el.geometry[i].lon);
+          const b = toXZ(el.geometry[i + 1].lat, el.geometry[i + 1].lon);
+          allRoadSegments.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, w });
+        }
       }
-      placed++;
     }
   }
 
-  function buildProceduralJungle(g, cx, cz) {
-    const centerX = cx * CHUNK, centerZ = cz * CHUNK;
-    const roadMat = mats.asphaltMed;
-    // Global winding road z = sin(x*0.022)*36
-    let prev = null;
-    for (let dx = -CHUNK / 2; dx <= CHUNK / 2; dx += 10) {
-      const x = centerX + dx;
-      const z = Math.sin(x * 0.022) * 36;
-      const pt = { x, z };
-      if (prev) {
-        const midZ = (prev.z + pt.z) / 2;
-        if (Math.abs(midZ - centerZ) <= CHUNK * 0.55) {
-          addRoadSegment(g, prev, pt, 7, roadMat, false, false);
-        }
+  // Snap to nearest road within maxDist
+  function snapToRoad(px, pz, maxDist = 120) {
+    if (!allRoadSegments.length) return null;
+    let best = null, bestD = maxDist * maxDist;
+    for (const s of allRoadSegments) {
+      const dx = s.bx - s.ax, dz = s.bz - s.az;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 0.01) continue;
+      let t = ((px - s.ax) * dx + (pz - s.az) * dz) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const cx = s.ax + dx * t, cz = s.az + dz * t;
+      const d2 = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+      if (d2 < bestD) {
+        bestD = d2;
+        best = { x: cx, z: cz, heading: Math.atan2(-dx, -dz) };
       }
-      prev = pt;
     }
-    // Global river z = sin(x*0.011 + 1.4)*70 + 25
-    let prevR = null;
-    for (let dx = -CHUNK / 2; dx <= CHUNK / 2; dx += 12) {
-      const x = centerX + dx;
-      const z = Math.sin(x * 0.011 + 1.4) * 70 + 25;
-      const pt = { x, z };
-      if (prevR) {
-        const midZ = (prevR.z + pt.z) / 2;
-        if (Math.abs(midZ - centerZ) <= CHUNK * 0.55) {
-          const dx2 = pt.x - prevR.x, dz2 = pt.z - prevR.z;
-          const len = Math.hypot(dx2, dz2);
-          if (len > 0.5) {
-            const water = new THREE.Mesh(new THREE.PlaneGeometry(14, len + 2), mats.water);
-            water.rotation.x = -Math.PI / 2;
-            water.rotation.z = -Math.atan2(dx2, dz2);
-            water.position.set((prevR.x + pt.x) / 2, -1.0, (prevR.z + pt.z) / 2);
-            g.add(water);
-          }
-        }
-      }
-      prevR = pt;
-    }
-
-    const seed = hash(cx, cz);
-    // Mountains (only jungle)
-    if (seed > 0.45) {
-      const mh = 30 + seed * 45;
-      const mx = centerX + (hash(cx + 3, cz) - 0.5) * 70;
-      const mz = centerZ + (hash(cx, cz + 5) - 0.5) * 70;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(mh * 0.7, mh, 8), mats.rock);
-      m.position.set(mx, mh / 2 - 3, mz);
-      g.add(m);
-    }
-    // Trees / rocks
-    const tCount = gfx === "low" ? 0 : gfx === "medium" ? 5 : 10;
-    for (let i = 0; i < tCount; i++) {
-      const tx = centerX + (hash(cx + i * 5, cz + i) - 0.5) * CHUNK * 0.85;
-      const tz = centerZ + (hash(cx + i, cz + i * 3) - 0.5) * CHUNK * 0.85;
-      if (Math.abs(tx - (centerX + 0)) < 6 && Math.abs(tz - centerZ) < 6) continue;
-      addTree(g, tx, tz, 0.75 + hash(cx + i, cz - i) * 0.6);
-    }
+    return best;
   }
 
+  // ===== Build a single chunk with merged geometry + instanced trees + LOD =====
   function buildChunk(cx, cz, data) {
     const key = `${cx}:${cz}`;
     if (groups.has(key)) return;
-    const g = new THREE.Group();
     const centerX = cx * CHUNK, centerZ = cz * CHUNK;
+    const g = new THREE.Group();
+
+    const roadWideGeos = [], roadMedGeos = [];
+    const sidewalkGeos = [], bridgeGeos = [];
+    const waterGeos = [], forestPatchGeos = [];
+    const highBldgBuckets = mats.bldg.map(() => []);
+    const lowBldgBuckets = mats.bldg.map(() => []);
+    const roofGeos = [], metalGeos = [], awningBuckets = mats.awning.map(() => []), glassGeos = [];
+    const rockGeos = [], snowGeos = [];
+    const treePositions = [];
 
     const useOSM = hasUsableOSM(data);
-    if (useOSM) {
-      const roadSegs = [];
-      const bldgs = [];
-      const capRoad = gfx === "low" ? 35 : gfx === "medium" ? 55 : gfx === "high" ? 75 : 95;
-      const capBldg = gfx === "low" ? 6 : gfx === "medium" ? 10 : gfx === "high" ? 16 : 22;
 
+    if (useOSM) {
+      let roadCount = 0;
       for (const el of data.elements) {
         if (el.type === "node" && el.tags && el.tags.natural === "peak") {
-          if (envMode === "jungle") addMountain(g, el, cx, cz);
-        } else if (el.type === "way" && el.geometry && el.geometry.length >= 2) {
-          const tags = el.tags || {};
-          if (tags.highway) {
-            const w = roadWidthFor(tags);
-            const isBridge = tags.bridge === "yes";
-            const mat = w >= 11 ? mats.asphaltWide : mats.asphaltMed;
-            const pts = el.geometry.map(p => toXZ(p.lat, p.lon));
-            for (let i = 0; i < pts.length - 1; i++) {
-              const a = pts[i], b = pts[i + 1];
-              const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-              if (Math.floor(mx / CHUNK) === cx && Math.floor(mz / CHUNK) === cz) {
-                roadSegs.push({ a, b, w, mat, isBridge });
+          if (envMode === "jungle") {
+            const p = toXZ(el.lat, el.lon);
+            if (Math.floor(p.x / CHUNK) === cx && Math.floor(p.z / CHUNK) === cz) {
+              const elev = parseFloat(el.tags.ele || "200");
+              const h = Math.max(45, Math.min(220, elev * 0.4 + 45));
+              const mGeo = new THREE.ConeGeometry(h * 0.68, h, 9).toNonIndexed();
+              mGeo.translate(p.x, h / 2 - 5, p.z);
+              rockGeos.push(mGeo);
+              if (h > 85) {
+                const cGeo = new THREE.ConeGeometry(h * 0.27, h * 0.24, 9).toNonIndexed();
+                cGeo.translate(p.x, h - h * 0.12 - 5, p.z);
+                snowGeos.push(cGeo);
               }
             }
           }
-          if (tags.building) {
-            const pts = el.geometry.map(p => toXZ(p.lat, p.lon));
-            const avgX = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-            const avgZ = pts.reduce((s, p) => s + p.z, 0) / pts.length;
-            if (Math.floor(avgX / CHUNK) === cx && Math.floor(avgZ / CHUNK) === cz) {
-              let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-              for (const p of pts) {
-                minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-                minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+          continue;
+        }
+        if (el.type !== "way" || !el.geometry || el.geometry.length < 2) continue;
+        const tags = el.tags || {};
+        const pts = el.geometry.map(p => toXZ(p.lat, p.lon));
+
+        if (tags.highway) {
+          const w = roadWidthFor(tags);
+          const isBridge = tags.bridge === "yes";
+          const wide = w >= 11;
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i], b = pts[i + 1];
+            const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+            if (Math.floor(mx / CHUNK) !== cx || Math.floor(mz / CHUNK) !== cz) continue;
+            const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+            if (len < 0.5) continue;
+            const ang = -Math.atan2(dx, dz);
+            const y = isBridge ? 5.5 : 0.04;
+            pushTransformedPlane(wide ? roadWideGeos : roadMedGeos, w, len, mx, y, mz, ang);
+            roadCount++;
+            if ((gfx === "veryhigh" || gfx === "high") && w >= 8 && !isBridge) {
+              const nx = -dz / len, nz = dx / len;
+              for (const side of [-1, 1]) {
+                pushTransformedBox(sidewalkGeos, 1.4, 0.15, len, mx + nx * side * (w / 2 + 0.7), 0.08, mz + nz * side * (w / 2 + 0.7), ang);
               }
-              const w = maxX - minX, d = maxZ - minZ;
-              if (w >= 3 && d >= 3) {
-                const levels = tags.building_levels ? parseFloat(tags.building_levels) : null;
-                const height = tags.height ? parseFloat(tags.height) : levels ? levels * 3 : (7 + hash(cx + avgX, cz + avgZ) * 14);
-                bldgs.push({ avgX, avgZ, w, d, height, seed: hash(avgX, avgZ) });
+            }
+            if (isBridge) {
+              pushTransformedBox(bridgeGeos, w, 0.5, len, mx, 5.4, mz, ang);
+              const nx = -dz / len, nz = dx / len;
+              for (const side of [-1, 1]) {
+                pushTransformedBox(bridgeGeos, 0.25, 1.1, len, mx + nx * side * (w / 2 + 0.25), 6.1, mz + nz * side * (w / 2 + 0.25), ang);
+              }
+              pushTransformedBox(rockGeos, 1.2, 5.4, 1.2, mx, 2.7, mz, 0);
+            }
+          }
+        }
+        if (tags.waterway || tags.natural === "water" || tags.water) {
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+          const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
+          if (Math.floor(mx / CHUNK) === cx && Math.floor(mz / CHUNK) === cz) {
+            const w = maxX - minX, d = maxZ - minZ;
+            if (w >= 4 && d >= 4) pushTransformedPlane(waterGeos, w, d, mx, -1.0, mz, 0);
+          }
+        }
+        if (tags.natural === "wood" || tags.landuse === "forest") {
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+          const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
+          if (Math.floor(mx / CHUNK) === cx && Math.floor(mz / CHUNK) === cz) {
+            const w = maxX - minX, d = maxZ - minZ;
+            if (w >= 5 && d >= 5) {
+              pushTransformedPlane(forestPatchGeos, w, d, mx, 0.025, mz, 0);
+              const nTrees = gfx === "low" ? 0 : gfx === "medium" ? 4 : 9;
+              for (let i = 0; i < nTrees; i++) {
+                treePositions.push({ x: minX + Math.random() * w, z: minZ + Math.random() * d, s: 0.75 + Math.random() * 0.5 });
               }
             }
           }
-          if (tags.waterway || tags.natural === "water" || tags.water) addWater(g, el, cx, cz);
-          if (tags.natural === "wood" || tags.landuse === "forest") addForest(g, el, cx, cz);
+        }
+        if (tags.building && pts.length >= 4) {
+          let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+          const mx = (minX + maxX) / 2, mz = (minZ + maxZ) / 2;
+          if (Math.floor(mx / CHUNK) !== cx || Math.floor(mz / CHUNK) !== cz) continue;
+          const w = Math.max(3.5, maxX - minX), d = Math.max(3.5, maxZ - minZ);
+          const seed = hash(mx, mz);
+          const matIdx = Math.floor(seed * mats.bldg.length) % mats.bldg.length;
+          const levels = tags.building_levels ? parseFloat(tags.building_levels) : null;
+          const height = tags.height ? parseFloat(tags.height) : levels ? levels * 3 : (7 + seed * 14);
+          addDetailedBuilding(highBldgBuckets, lowBldgBuckets, roofGeos, metalGeos, awningBuckets, glassGeos, mx, mz, w, d, height, matIdx, seed);
         }
       }
 
-      // Prioritize wider roads, cap for performance
-      roadSegs.sort((u, v) => v.w - u.w);
-      const rCount = Math.min(capRoad, roadSegs.length);
-      for (let i = 0; i < rCount; i++) {
-        const seg = roadSegs[i];
-        addRoadSegment(g, seg.a, seg.b, seg.w, seg.mat, seg.isBridge, gfx === "veryhigh" || gfx === "high", 0);
-      }
-
-      bldgs.sort((u, v) => (v.w * v.d) - (u.w * u.d));
-      const bCount = Math.min(capBldg, bldgs.length);
-      for (let i = 0; i < bCount; i++) {
-        const b = bldgs[i];
-        addBuildingMesh(g, b.w, b.d, b.height, b.avgX, b.avgZ, Math.floor(b.seed * 5));
+      if (roadCount === 0) {
+        // Sparse OSM area — add connecting road so chunks don't look empty
+        if (envMode === "buildings") {
+          pushTransformedPlane(roadMedGeos, 8, CHUNK, centerX, 0.04, centerZ, 0);
+        } else {
+          pushTransformedPlane(roadMedGeos, 7, CHUNK, centerX, 0.04, centerZ, 0);
+        }
       }
     } else {
-      if (envMode === "buildings") buildProceduralBuildings(g, cx, cz);
-      else buildProceduralJungle(g, cx, cz);
+      // Smooth continuous procedural fallback (no isolated square boxes)
+      if (envMode === "buildings") {
+        const xEdge = centerX + CHUNK / 2, zEdge = centerZ + CHUNK / 2;
+        // Continuous avenues across chunk edges
+        pushTransformedPlane(roadWideGeos, 11, CHUNK, xEdge, 0.04, centerZ, 0);
+        pushTransformedPlane(roadWideGeos, 11, CHUNK, centerX, 0.045, zEdge, Math.PI / 2);
+        if (gfx !== "low") {
+          for (const side of [-1, 1]) {
+            pushTransformedBox(sidewalkGeos, 1.4, 0.15, CHUNK, xEdge + side * 6.2, 0.08, centerZ, 0);
+            pushTransformedBox(sidewalkGeos, 1.4, 0.15, CHUNK, centerX, 0.08, zEdge + side * 6.2, Math.PI / 2);
+          }
+        }
+        const s1 = hash(cx, cz), s2 = hash(cx + 7, cz - 3);
+        const bCap = gfx === "low" ? 3 : gfx === "medium" ? 5 : gfx === "high" ? 7 : 9;
+        const offs = [[-26,-20],[18,-24],[-18,20],[22,16],[0,0],[-36,4],[34,-4],[2,-34],[0,32]];
+        let placed = 0;
+        for (let i = 0; i < offs.length && placed < bCap; i++) {
+          const bx = centerX + offs[i][0], bz = centerZ + offs[i][1];
+          const seed = hash(cx + i * 13, cz + i * 7);
+          if (i % 3 === 0) {
+            addDetailedBuilding(highBldgBuckets, lowBldgBuckets, roofGeos, metalGeos, awningBuckets, glassGeos, bx, bz, 10 + seed * 4, 8 + seed * 3, 5 + seed * 3, Math.floor(seed * 5), seed, true);
+          } else if (seed > 0.55) {
+            addDetailedBuilding(highBldgBuckets, lowBldgBuckets, roofGeos, metalGeos, awningBuckets, glassGeos, bx, bz, 8 + seed * 8, 8 + seed * 7, 13 + seed * 26, Math.floor(seed * 5), seed);
+          } else if (seed < 0.22 && gfx !== "low") {
+            treePositions.push({ x: bx, z: bz, s: 0.8 + seed });
+            treePositions.push({ x: bx + 4, z: bz + 3, s: 0.7 + seed });
+          } else {
+            addDetailedBuilding(highBldgBuckets, lowBldgBuckets, roofGeos, metalGeos, awningBuckets, glassGeos, bx, bz, 7 + seed * 5, 7 + seed * 4, 6 + seed * 8, Math.floor(seed * 5), seed);
+          }
+          placed++;
+        }
+      } else {
+        // Jungle mode: continuous winding road + river + trees + mountains
+        let prev = null;
+        for (let dx = -CHUNK / 2; dx <= CHUNK / 2; dx += 12) {
+          const x = centerX + dx;
+          const z = Math.sin(x * 0.022) * 36;
+          const pt = { x, z };
+          if (prev) {
+            const mx = (prev.x + pt.x) / 2, mz = (prev.z + pt.z) / 2;
+            const segLen = Math.hypot(pt.x - prev.x, pt.z - prev.z);
+            if (Math.abs(mz - centerZ) <= CHUNK * 0.55 && segLen > 0.5) {
+              const ang = -Math.atan2(pt.x - prev.x, pt.z - prev.z);
+              pushTransformedPlane(roadMedGeos, 7, segLen + 0.5, mx, 0.04, mz, ang);
+            }
+          }
+          prev = pt;
+        }
+        let prevR = null;
+        for (let dx = -CHUNK / 2; dx <= CHUNK / 2; dx += 16) {
+          const x = centerX + dx;
+          const z = Math.sin(x * 0.011 + 1.4) * 70 + 25;
+          const pt = { x, z };
+          if (prevR) {
+            const mx = (prevR.x + pt.x) / 2, mz = (prevR.z + pt.z) / 2;
+            const segLen = Math.hypot(pt.x - prevR.x, pt.z - prevR.z);
+            if (Math.abs(mz - centerZ) <= CHUNK * 0.55 && segLen > 0.5) {
+              const ang = -Math.atan2(pt.x - prevR.x, pt.z - prevR.z);
+              pushTransformedPlane(waterGeos, 14, segLen + 2, mx, -1.0, mz, ang);
+            }
+          }
+          prevR = pt;
+        }
+        const seed = hash(cx, cz);
+        if (seed > 0.45) {
+          const mh = 35 + seed * 45;
+          const mGeo = new THREE.ConeGeometry(mh * 0.7, mh, 8).toNonIndexed();
+          mGeo.translate(centerX + (hash(cx + 3, cz) - 0.5) * 70, mh / 2 - 3, centerZ + (hash(cx, cz + 5) - 0.5) * 70);
+          rockGeos.push(mGeo);
+        }
+        const tCount = gfx === "low" ? 0 : gfx === "medium" ? 5 : 10;
+        for (let i = 0; i < tCount; i++) {
+          const tx = centerX + (hash(cx + i * 5, cz + i) - 0.5) * CHUNK * 0.85;
+          const tz = centerZ + (hash(cx + i, cz + i * 3) - 0.5) * CHUNK * 0.85;
+          treePositions.push({ x: tx, z: tz, s: 0.75 + hash(cx + i, cz - i) * 0.55 });
+        }
+      }
     }
 
-    // Grass ground plane for every chunk
+    // Ground plane (Stage 2 & 3)
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK, CHUNK), mats.grass);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(centerX, 0.01, centerZ);
     ground.receiveShadow = (gfx === "veryhigh");
     g.add(ground);
 
+    // Merge geometry buckets → few draw calls
+    mergeBucket(g, roadWideGeos, mats.asphaltWide);
+    mergeBucket(g, roadMedGeos, mats.asphaltMed);
+    mergeBucket(g, sidewalkGeos, mats.sidewalk);
+    mergeBucket(g, bridgeGeos, mats.bridgeDeck);
+    mergeBucket(g, waterGeos, mats.water);
+    mergeBucket(g, forestPatchGeos, mats.grassDark);
+    mergeBucket(g, rockGeos, mats.rock);
+    mergeBucket(g, snowGeos, mats.rockSnow);
+    mergeBucket(g, roofGeos, mats.roof);
+    mergeBucket(g, metalGeos, mats.metal);
+    mergeBucket(g, glassGeos, mats.glass);
+
+    // Buildings: high LOD group vs low LOD group
+    const highGroup = new THREE.Group();
+    const lowGroup = new THREE.Group();
+    highBldgBuckets.forEach((arr, i) => mergeBucket(highGroup, arr, mats.bldg[i]));
+    lowBldgBuckets.forEach((arr, i) => mergeBucket(lowGroup, arr, mats.bldg[i]));
+    awningBuckets.forEach((arr, i) => mergeBucket(highGroup, arr, mats.awning[i]));
+    g.add(highGroup);
+    g.add(lowGroup);
+
+    // Instanced trees (2 draw calls total for all trees in chunk)
+    if (treePositions.length > 0 && gfx !== "low") {
+      const trunkGeo = new THREE.CylinderGeometry(0.3, 0.42, 3.0, 6);
+      const leafGeo = new THREE.ConeGeometry(1.8, 4.2, 7);
+      const trunkInst = new THREE.InstancedMesh(trunkGeo, mats.trunk, treePositions.length);
+      const leafInst = new THREE.InstancedMesh(leafGeo, mats.leaf, treePositions.length);
+      trunkInst.frustumCulled = false;
+      leafInst.frustumCulled = false;
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < treePositions.length; i++) {
+        const tp = treePositions[i];
+        dummy.position.set(tp.x, 1.5 * tp.s, tp.z);
+        dummy.scale.set(tp.s, tp.s, tp.s);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(tp.x, 3.6 * tp.s, tp.z);
+        dummy.updateMatrix();
+        leafInst.setMatrixAt(i, dummy.matrix);
+      }
+      trunkInst.instanceMatrix.needsUpdate = true;
+      leafInst.instanceMatrix.needsUpdate = true;
+      g.add(trunkInst);
+      g.add(leafInst);
+    }
+
+    g.userData = {
+      highGroup,
+      lowGroup,
+      center: new THREE.Vector3(centerX, 0, centerZ),
+      radius: CHUNK * 0.72
+    };
+
     scene.add(g);
     groups.set(key, g);
     loaded.add(key);
   }
 
-  async function preload(px, pz, onProgress) {
+  function addDetailedBuilding(highBuckets, lowBuckets, roofGeos, metalGeos, awningBuckets, glassGeos, x, z, w, d, height, matIdx, seed, isShop = false) {
+    // Low LOD: plain box
+    pushTransformedBox(lowBuckets[matIdx], w, height, d, x, height / 2, z);
+    // High LOD: main body + details
+    pushTransformedBox(highBuckets[matIdx], w, height, d, x, height / 2, z);
+    if (gfx !== "low") {
+      // Roof parapet + AC unit
+      pushTransformedBox(roofGeos, w + 0.3, 0.35, d + 0.3, x, height + 0.17, z);
+      if (gfx === "veryhigh" || gfx === "high") {
+        pushTransformedBox(metalGeos, 1.2, 0.7, 1.2, x + (seed - 0.5) * w * 0.4, height + 0.65, z + (seed - 0.5) * d * 0.4);
+      }
+      // Gate / door on front
+      const doorW = 1.6, doorH = 2.2;
+      pushTransformedBox(metalGeos, doorW, doorH, 0.12, x, doorH / 2, z - d / 2 - 0.06);
+      // Shopfront awning & glass
+      if (isShop || (gfx !== "low" && seed > 0.6)) {
+        pushTransformedBox(awningBuckets[matIdx % awningBuckets.length], w + 0.5, 0.3, 1.5, x, Math.min(height - 0.4, 3.1), z - d / 2 - 0.75);
+        pushTransformedBox(glassGeos, w - 1.8, Math.min(2.0, height - 1.2), 0.08, x, 1.3, z - d / 2 - 0.04);
+      }
+      // Balconies on tall buildings
+      if (height > 11 && gfx !== "low") {
+        for (let lvl = 1; lvl * 3.2 < height - 2; lvl++) {
+          pushTransformedBox(metalGeos, w * 0.45, 0.22, 0.6, x, lvl * 3.2, z - d / 2 - 0.25);
+        }
+      }
+    }
+  }
+
+  async function preload(px, pz, heading, onProgress) {
     const [lat, lng] = toLatLng(px, pz);
-    if (onProgress) onProgress(8, "Fetching OpenStreetMap data...");
+    if (onProgress) onProgress(6, "Fetching OpenStreetMap roads & buildings...");
     areaData = await fetchArea(lat, lng);
     areaCenterX = px;
     areaCenterZ = pz;
+    indexRoads(areaData);
+    renderGiantMinimap();
 
     const ccx = Math.floor(px / CHUNK);
     const ccz = Math.floor(pz / CHUNK);
-    const total = 49;
-    let built = 0;
-    if (onProgress) {
-      onProgress(45, hasUsableOSM(areaData) ? "Building roads, buildings & terrain..." : "Generating map...");
-    }
+    const coords = new Set();
     for (let dx = -RADIUS; dx <= RADIUS; dx++) {
       for (let dz = -RADIUS; dz <= RADIUS; dz++) {
-        buildChunk(ccx + dx, ccz + dz, areaData);
-        built++;
-        if (onProgress && built % 4 === 0) {
-          onProgress(45 + Math.floor((built / total) * 48), `Building chunks ${built}/${total}...`);
-        }
-        await new Promise(r => setTimeout(r, 0));
+        coords.add(`${ccx + dx}:${ccz + dz}`);
       }
     }
-    // Also prebuild outer ring synchronously? 7x7 is done; update will load when moving
-    lastCx = ccx;
-    lastCz = ccz;
-    if (onProgress) onProgress(96, "Finalizing world...");
+    // Prefetch ahead along heading
+    const ax = px - Math.sin(heading || 0) * CHUNK * 1.5;
+    const az = pz - Math.cos(heading || 0) * CHUNK * 1.5;
+    const acx = Math.floor(ax / CHUNK), acz = Math.floor(az / CHUNK);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        coords.add(`${acx + dx}:${acz + dz}`);
+      }
+    }
+    const list = [...coords];
+    let built = 0;
+    for (const k of list) {
+      if (groups.has(k)) { built++; continue; }
+      const [cx, cz] = k.split(":").map(Number);
+      buildChunk(cx, cz, areaData);
+      built++;
+      if (onProgress && built % 3 === 0) {
+        onProgress(45 + Math.floor((built / list.length) * 50), `Building chunks ${built}/${list.length}...`);
+      }
+      await new Promise(r => setTimeout(r, 0));
+    }
+    lastCx = ccx; lastCz = ccz;
     return true;
   }
 
@@ -678,13 +785,15 @@ out geom;`;
     pending.set(key, true);
     const chunkX = cx * CHUNK, chunkZ = cz * CHUNK;
     let data = areaData;
-    if (!data || Math.hypot(chunkX - areaCenterX, chunkZ - areaCenterZ) > 950) {
+    if (!data || Math.hypot(chunkX - areaCenterX, chunkZ - areaCenterZ) > 1000) {
       if (!areaFetchPromise) {
         const [lat, lng] = toLatLng(chunkX, chunkZ);
         areaFetchPromise = fetchArea(lat, lng).then(d => {
           areaData = d;
           areaCenterX = chunkX;
           areaCenterZ = chunkZ;
+          indexRoads(d);
+          renderGiantMinimap();
           areaFetchPromise = null;
           return d;
         }).catch(() => { areaFetchPromise = null; return null; });
@@ -695,18 +804,12 @@ out geom;`;
     if (!groups.has(key)) buildChunk(cx, cz, data);
   }
 
-  function evict(px, pz, camera) {
-    if (!camera) return;
-    _mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    _frustum.setFromProjectionMatrix(_mat4);
+  function evict(px, pz) {
     const far = CHUNK * UNLOAD;
     for (const [key, g] of groups) {
-      const parts = key.split(":");
-      const cx = Number(parts[0]), cz = Number(parts[1]);
+      const [cx, cz] = key.split(":").map(Number);
       const wx = cx * CHUNK + CHUNK / 2, wz = cz * CHUNK + CHUNK / 2;
       if (Math.hypot(wx - px, wz - pz) <= far) continue;
-      _box.setFromObject(g);
-      if (_frustum.intersectsBox(_box)) continue;
       scene.remove(g);
       g.traverse(o => {
         if (o.geometry) o.geometry.dispose();
@@ -720,27 +823,58 @@ out geom;`;
     }
   }
 
-  let lastCx = null, lastCz = null;
-  function update(px, pz, camera) {
+  let lastCx = null, lastCz = null, _lodTimer = 0;
+  function update(px, pz, heading, camera, dt = 0.016) {
     const cx = Math.floor(px / CHUNK), cz = Math.floor(pz / CHUNK);
     if (cx !== lastCx || cz !== lastCz) {
-      lastCx = cx;
-      lastCz = cz;
+      lastCx = cx; lastCz = cz;
+      const toLoad = [];
       for (let dx = -RADIUS; dx <= RADIUS; dx++) {
-        for (let dz = -RADIUS; dz <= RADIUS; dz++) {
-          const key = `${cx + dx}:${cz + dz}`;
-          if (!groups.has(key) && !pending.has(key)) loadChunkAsync(cx + dx, cz + dz);
-        }
+        for (let dz = -RADIUS; dz <= RADIUS; dz++) toLoad.push([cx + dx, cz + dz]);
+      }
+      // Prefetch ahead
+      const ax = px - Math.sin(heading || 0) * CHUNK * 1.8;
+      const az = pz - Math.cos(heading || 0) * CHUNK * 1.8;
+      const acx = Math.floor(ax / CHUNK), acz = Math.floor(az / CHUNK);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) toLoad.push([acx + dx, acz + dz]);
+      }
+      for (const [lx, lz] of toLoad) {
+        const key = `${lx}:${lz}`;
+        if (!groups.has(key) && !pending.has(key)) loadChunkAsync(lx, lz);
       }
     }
-    if (camera) {
-      _evictTimer += 0.016;
-      if (_evictTimer > 0.5) {
-        _evictTimer = 0;
-        evict(px, pz, camera);
+
+    // Frustum culling + LOD (throttled to 0.2s)
+    _lodTimer += dt;
+    if (_lodTimer > 0.2) {
+      _lodTimer = 0;
+      if (camera) {
+        _mat4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        _frustum.setFromProjectionMatrix(_mat4);
       }
+      for (const [, g] of groups) {
+        const ud = g.userData;
+        const dist = Math.hypot(ud.center.x - px, ud.center.z - pz);
+        let inFrustum = true;
+        if (camera) {
+          _box.setFromCenterAndSize(ud.center, new THREE.Vector3(CHUNK * 0.85, 40, CHUNK * 0.85));
+          inFrustum = _frustum.intersectsBox(_box);
+        }
+        g.visible = inFrustum && dist < CHUNK * (UNLOAD + 0.5);
+        if (ud.highGroup && ud.lowGroup) {
+          const useHigh = dist < 160;
+          ud.highGroup.visible = useHigh;
+          ud.lowGroup.visible = !useHigh;
+        }
+      }
+      evict(px, pz);
     }
   }
 
-  return { toXZ, toLatLng, update, preload };
+  return {
+    toXZ, toLatLng, update, preload, snapToRoad,
+    getMinimapCanvas: () => minimapCanvas,
+    getMinimapBounds: () => ({ size: MM_SIZE, world: MM_WORLD, scale: MM_SCALE })
+  };
 }

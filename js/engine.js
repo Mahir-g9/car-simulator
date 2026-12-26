@@ -39,8 +39,7 @@ export function initEngine(canvas, opts) {
   carId = opts.carId || "default";
   upgrades = opts.upgrades || {};
   if (opts.specs) carSpecs = { ...carSpecs, ...opts.specs };
-  nitro = 1.0; nitroOn = false; coinCount = 0;
-  paused = false; isDriving = false;
+  nitro = 1.0; nitroOn = false; coinCount = 0; paused = false; isDriving = false;
 
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "default" });
   renderer.setSize(innerWidth, innerHeight);
@@ -52,7 +51,7 @@ export function initEngine(canvas, opts) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x161b22, gfx === "low" ? 0.0065 : 0.0034);
+  scene.fog = new THREE.FogExp2(0x161b22, gfx === "low" ? 0.006 : 0.0032);
   camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.1, 1400);
   carRig = new THREE.Group();
   carRig.add(camera);
@@ -71,17 +70,17 @@ export function initEngine(canvas, opts) {
   hemi = new THREE.HemisphereLight(0xc7d6ea, 0x1a1d18, 0.85 * brightness);
   scene.add(hemi);
 
-  sun = new THREE.DirectionalLight(0xfff1dc, gfx === "veryhigh" ? 3.0 : 2.0);
+  sun = new THREE.DirectionalLight(0xfff1dc, gfx === "veryhigh" ? 3.2 : 2.0);
   sun.position.set(60, 90, 40);
   if (gfx === "veryhigh") {
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 320;
-    sun.shadow.camera.left = -90;
-    sun.shadow.camera.right = 90;
-    sun.shadow.camera.top = 90;
-    sun.shadow.camera.bottom = -90;
+    sun.shadow.camera.left = -85;
+    sun.shadow.camera.right = 85;
+    sun.shadow.camera.top = 85;
+    sun.shadow.camera.bottom = -85;
     sun.shadow.bias = -0.0005;
   }
   scene.add(sun);
@@ -121,7 +120,6 @@ export function initEngine(canvas, opts) {
     scene.add(stars);
   }
 
-  // Distant mountain ring ONLY in jungle mode (no pyramids in city)
   if (envMode === "jungle") {
     const ringMat = new THREE.MeshStandardMaterial({ color: 0x323840, roughness: 0.95 });
     for (let i = 0; i < 10; i++) {
@@ -182,9 +180,20 @@ export function initEngine(canvas, opts) {
 
 export async function preloadStart(onProgress) {
   if (terrain && terrain.preload) {
-    await terrain.preload(carState.x, carState.z, (pct, msg) => {
+    await terrain.preload(carState.x, carState.z, carState.heading, (pct, msg) => {
       if (onProgress) onProgress(pct, msg);
     });
+    // Auto-snap to nearest real OSM road if no saved position was provided
+    if (terrain.snapToRoad && carState._snapOnStart) {
+      const snapped = terrain.snapToRoad(carState.x, carState.z, 120);
+      if (snapped) {
+        carState.x = snapped.x;
+        carState.z = snapped.z;
+        carState.heading = snapped.heading;
+        carRig.position.set(carState.x, 0.05, carState.z);
+        carRig.rotation.y = carState.heading;
+      }
+    }
   }
   if (onProgress) onProgress(97, "Preparing car & traffic...");
   updateCameraForView();
@@ -223,7 +232,7 @@ function updateCameraForView() {
   if (ud.shadowBlob) ud.shadowBlob.visible = (viewMode !== 0 && gfx !== "veryhigh");
 
   if (viewMode === 0) {
-    camera.position.set(0.42, 1.28, 0.20);
+    camera.position.set(0.42, 1.24, 0.15);
     camera.rotation.set(-0.03, 0, 0);
   } else if (viewMode === 1) {
     camera.position.set(0, 2.75, 7.2);
@@ -248,7 +257,7 @@ function updateTimeOfDay(t) {
 
   if (sun) {
     sun.position.set(Math.cos(angle) * 200, Math.sin(angle) * 220 + 25, 60);
-    sun.intensity = (gfx === "veryhigh" ? 3.0 : 2.0) * (0.15 + dayF * 1.15) * brightness;
+    sun.intensity = (gfx === "veryhigh" ? 3.2 : 2.0) * (0.15 + dayF * 1.15) * brightness;
     if (sunsetF > 0.3) _sunColor.setHSL(0.06, 0.65, 0.55);
     else if (dayF > 0.3) _sunColor.setHSL(0.12, 0.25, 0.94);
     else _sunColor.setHSL(0.6, 0.3, 0.32);
@@ -276,35 +285,25 @@ function updateTimeOfDay(t) {
   }
 }
 
-export function setDriving(v) {
-  isDriving = v;
-  if (v) {
-    lastT = performance.now();
-    requestAnimationFrame(loop);
-  }
-}
-export function setPaused(v) {
-  paused = v;
-  if (!v) lastT = performance.now();
-}
+export function setDriving(v) { isDriving = v; if (v) { lastT = performance.now(); requestAnimationFrame(loop); } }
+export function setPaused(v) { paused = v; if (!v) lastT = performance.now(); }
 export function setGas(v) { gasHeld = v; }
 export function setBrake(v) { brakeHeld = v; }
 export function setSteer(v) { steer = v; }
 export function setNitro(v) { nitroOn = !!v; }
-export function toggleView() {
-  viewMode = (viewMode + 1) % 3;
-  updateCameraForView();
-  return viewMode;
-}
+export function toggleView() { viewMode = (viewMode + 1) % 3; updateCameraForView(); return viewMode; }
 export function setTimeOfDay(t) { timeOfDay = t; updateTimeOfDay(t); }
 export function setBrightness(v) {
   brightness = v;
   if (hemi) hemi.intensity = 1.1 * v;
-  if (sun) sun.intensity = (gfx === "veryhigh" ? 3.0 : 2.0) * v;
+  if (sun) sun.intensity = (gfx === "veryhigh" ? 3.2 : 2.0) * v;
   if (renderer) renderer.toneMappingExposure = 1.05 * v;
 }
 export function getCarState() { return carState; }
 export function getCoinPickups() { return coinPickups; }
+export function getMinimapCanvas() { return terrain ? terrain.getMinimapCanvas() : null; }
+export function getMinimapBounds() { return terrain ? terrain.getMinimapBounds() : null; }
+export function setSnapOnStart(v) { carState._snapOnStart = !!v; }
 
 function loop(now) {
   if (!isDriving) return;
@@ -354,7 +353,6 @@ function loop(now) {
     carRig.rotation.y = carState.heading;
     carRig.rotation.z = carState.springY * 0.4;
 
-    // Update car model details (wheels, steering wheel, nitro flames, headlights)
     if (carModel && carModel.userData) {
       const ud = carModel.userData;
       if (ud.wheels) {
@@ -364,16 +362,12 @@ function loop(now) {
           if (w.userData.spin) w.userData.spin.rotation.x += roll;
         }
       }
-      if (ud.steeringWheel) {
-        ud.steeringWheel.rotation.z = -steer * (Math.PI / 180) * 1.2;
-      }
+      if (ud.steeringWheel) ud.steeringWheel.rotation.z = -steer * (Math.PI / 180) * 1.2;
       if (ud.nitroFlames) {
         const show = nitroOn && throttle > 0;
         for (const f of ud.nitroFlames) {
           f.visible = show;
-          if (show) {
-            f.scale.set(1 + Math.sin(now * 0.04) * 0.15, 1 + Math.sin(now * 0.05) * 0.2, 1);
-          }
+          if (show) f.scale.set(1 + Math.sin(now * 0.04) * 0.15, 1 + Math.sin(now * 0.05) * 0.2, 1);
         }
       }
       if (ud.headlights) {
@@ -383,7 +377,7 @@ function loop(now) {
     }
 
     if (viewMode === 0) {
-      camera.position.set(0.42, 1.28, 0.20);
+      camera.position.set(0.42, 1.24, 0.15);
       camera.rotation.set(-0.03, 0, -lateralSpeed * 0.01);
     } else if (viewMode === 1) {
       camera.position.set(0, 2.75, 7.2);
@@ -395,15 +389,14 @@ function loop(now) {
     camera.fov = 68 + Math.min(10, carState.speed * 0.22);
     camera.updateProjectionMatrix();
 
-    terrain.update(carState.x, carState.z, camera);
+    terrain.update(carState.x, carState.z, carState.heading, camera, dt);
     traffic.update(dt, carState.x, carState.z);
 
     for (const c of coinPickups) {
       const distC = Math.hypot(c.position.x - carState.x, c.position.z - carState.z);
       if (c.userData.collected) {
         if (distC > 300) {
-          c.userData.collected = false;
-          c.visible = true;
+          c.userData.collected = false; c.visible = true;
           c.position.set(carState.x + (Math.random() - 0.5) * 260, 1.2, carState.z + (Math.random() - 0.5) * 260);
         }
         continue;
@@ -411,18 +404,13 @@ function loop(now) {
       c.rotation.y += dt * 4.5;
       c.position.y = 1.2 + Math.sin(now * 0.004 + c.userData.sparkle) * 0.16;
       if (distC < 2.6) {
-        c.userData.collected = true;
-        c.visible = false;
-        coinCount++;
+        c.userData.collected = true; c.visible = false; coinCount++;
         if (onCoin) onCoin(coinCount);
       }
     }
 
     _todTimer += dt;
-    if (_todTimer > 0.25) {
-      _todTimer = 0;
-      updateTimeOfDay(timeOfDay);
-    }
+    if (_todTimer > 0.25) { _todTimer = 0; updateTimeOfDay(timeOfDay); }
 
     const kmh = Math.round(carState.speed * 3.6);
     const el = document.getElementById("speed-readout");

@@ -68,27 +68,25 @@ async function loadMeta() {
   if (el) el.textContent = coins;
 }
 
-function isStandalone(){
+function isStandalone() {
   try {
     if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
     if (navigator.standalone === true) return true;
     if (document.referrer && document.referrer.startsWith("android-app://")) return true;
-  } catch(_){}
+  } catch (_) {}
   return false;
 }
 let __fsEverAttempted = false;
-function requestFSAndRotate(){
+function requestFSAndRotate() {
   if (isStandalone()) return;
   if (__fsEverAttempted) return;
   __fsEverAttempted = true;
   const isFS = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
   if (isFS) return;
   const el = document.documentElement;
-  const fsCall = el.requestFullscreen
-    ? el.requestFullscreen({ navigationUI: "hide" })
-    : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+  const fsCall = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
   const afterFS = () => {
-    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(()=>{}); } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {}); } catch (_) {}
   };
   if (fsCall && fsCall.then) fsCall.then(afterFS).catch(afterFS);
   else afterFS();
@@ -197,10 +195,7 @@ const upgradePanel = document.getElementById("upgrade-panel");
 const upBtn = document.getElementById("garage-upgrade-btn");
 if (upBtn) {
   markBound("garage-upgrade-btn");
-  upBtn.addEventListener("click", () => {
-    renderUpgradePanel();
-    upgradePanel.classList.remove("hidden");
-  });
+  upBtn.addEventListener("click", () => { renderUpgradePanel(); upgradePanel.classList.remove("hidden"); });
 }
 const upClose = document.getElementById("upgrade-close");
 if (upClose) {
@@ -307,9 +302,7 @@ let newMapPick = { start: null, end: null, mode: "manual" };
 function setupNewMap() {
   resetPick();
   newMapPick = { start: null, end: null, mode: "manual" };
-  try {
-    if (typeof unmountGarage === "function") unmountGarage(document.getElementById("garage-canvas"));
-  } catch (_) {}
+  try { if (typeof unmountGarage === "function") unmountGarage(document.getElementById("garage-canvas")); } catch (_) {}
   const modeSel = document.getElementById("map-mode");
   const envSel = document.getElementById("env-mode");
   const gfxSel = document.getElementById("gfx-mode");
@@ -425,6 +418,7 @@ if (savePlay) {
   });
 }
 
+// ===== ROTATING MINIMAP: cursor fixed pointing UP, giant real map spins under it =====
 let minimapCtx = null, minimapLast = { x: 0, z: 0, heading: 0 };
 function initMinimap() {
   const c = document.getElementById("minimap");
@@ -438,44 +432,74 @@ function initMinimap() {
 function drawMinimap() {
   if (!minimapCtx) return;
   const c = document.getElementById("minimap");
-  const w = c.width, h = c.height, cx = w / 2, cy = h / 2, scale = 0.6;
+  const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
+  const mapCanvas = engine.getMinimapCanvas && engine.getMinimapCanvas();
+  const bounds = engine.getMinimapBounds && engine.getMinimapBounds();
+  const scale = bounds ? bounds.scale * 0.95 : 0.6;
+
   minimapCtx.clearRect(0, 0, w, h);
-  minimapCtx.fillStyle = "rgba(20,30,34,.85)";
+  minimapCtx.fillStyle = "rgba(18,22,26,.9)";
   minimapCtx.beginPath(); minimapCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2); minimapCtx.fill();
+
   minimapCtx.save();
   minimapCtx.beginPath(); minimapCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2); minimapCtx.clip();
-  minimapCtx.strokeStyle = "rgba(255,255,255,.06)";
-  minimapCtx.lineWidth = 1;
-  const step = 40, offX = ((minimapLast.x * scale) % step + step) % step, offZ = ((minimapLast.z * scale) % step + step) % step;
-  for (let i = -step; i < w + step; i += step) {
-    minimapCtx.beginPath(); minimapCtx.moveTo(i - offX, 0); minimapCtx.lineTo(i - offX, h); minimapCtx.stroke();
-    minimapCtx.beginPath(); minimapCtx.moveTo(0, i - offZ); minimapCtx.lineTo(w, i - offZ); minimapCtx.stroke();
+
+  // Translate to center, rotate map so car heading is always UP
+  minimapCtx.translate(cx, cy);
+  minimapCtx.rotate(minimapLast.heading);
+
+  if (mapCanvas && bounds) {
+    const mapCenter = bounds.size / 2;
+    const px = mapCenter + minimapLast.x * bounds.scale;
+    const pz = mapCenter + minimapLast.z * bounds.scale;
+    const zoom = scale / bounds.scale;
+    minimapCtx.save();
+    minimapCtx.scale(zoom, zoom);
+    minimapCtx.drawImage(mapCanvas, -px, -pz);
+    minimapCtx.restore();
+  } else {
+    // Fallback grid
+    minimapCtx.strokeStyle = "rgba(255,255,255,.06)";
+    minimapCtx.lineWidth = 1;
+    const step = 40, offX = ((minimapLast.x * scale) % step + step) % step, offZ = ((minimapLast.z * scale) % step + step) % step;
+    for (let i = -step * 4; i < w + step * 4; i += step) {
+      minimapCtx.beginPath(); minimapCtx.moveTo(i - offX, -h); minimapCtx.lineTo(i - offX, h); minimapCtx.stroke();
+      minimapCtx.beginPath(); minimapCtx.moveTo(-w, i - offZ); minimapCtx.lineTo(w, i - offZ); minimapCtx.stroke();
+    }
   }
+
+  // Coins rotated relative to heading
   if (engine.getCoinPickups) {
     const picks = engine.getCoinPickups();
     if (picks) {
       for (const coin of picks) {
         if (coin.userData.collected) continue;
-        const dx = (coin.position.x - minimapLast.x) * scale, dz = (coin.position.z - minimapLast.z) * scale;
+        const dx = (coin.position.x - minimapLast.x) * scale;
+        const dz = (coin.position.z - minimapLast.z) * scale;
         if (Math.hypot(dx, dz) > cx) continue;
         minimapCtx.fillStyle = "#facc15";
-        minimapCtx.beginPath(); minimapCtx.arc(cx + dx, cy + dz, 2.5, 0, Math.PI * 2); minimapCtx.fill();
+        minimapCtx.beginPath(); minimapCtx.arc(dx, dz, 2.5, 0, Math.PI * 2); minimapCtx.fill();
       }
     }
   }
   minimapCtx.restore();
+
+  // Fixed orange cursor pointing UP at center
   minimapCtx.save();
   minimapCtx.translate(cx, cy);
-  minimapCtx.rotate(-minimapLast.heading);
-  minimapCtx.fillStyle = "#f97316";
+  minimapCtx.fillStyle = "#c98a3e";
+  minimapCtx.strokeStyle = "#121417";
+  minimapCtx.lineWidth = 1.5;
   minimapCtx.beginPath();
-  minimapCtx.moveTo(0, -10);
-  minimapCtx.lineTo(6, 8);
+  minimapCtx.moveTo(0, -11);
+  minimapCtx.lineTo(7, 9);
   minimapCtx.lineTo(0, 4);
-  minimapCtx.lineTo(-6, 8);
+  minimapCtx.lineTo(-7, 9);
   minimapCtx.closePath();
   minimapCtx.fill();
+  minimapCtx.stroke();
   minimapCtx.restore();
+
   minimapCtx.strokeStyle = "rgba(255,255,255,.35)";
   minimapCtx.lineWidth = 2;
   minimapCtx.beginPath(); minimapCtx.arc(cx, cy, cx - 2, 0, Math.PI * 2); minimapCtx.stroke();
@@ -532,12 +556,14 @@ async function startGame(id) {
     opts.startX = saved.x;
     opts.startZ = saved.z;
     opts.startHeading = saved.heading || 0;
+  } else {
+    // auto-snap to nearest OSM road on fresh start
+    engine.setSnapOnStart(true);
   }
   engine.initEngine(canvas, opts);
   setupDriveControls();
   initMinimap();
 
-  // Preload all initial chunks before starting driving (lag-free)
   try {
     await engine.preloadStart((pct, msg) => {
       if (pct > 45) setStep("chunks");
@@ -550,13 +576,10 @@ async function startGame(id) {
   setProgress(99, "Ready!");
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   setProgress(100, "Ready!");
-  setTimeout(() => {
-    if (loadingEl) loadingEl.classList.add("hidden");
-  }, 180);
+  setTimeout(() => { if (loadingEl) loadingEl.classList.add("hidden"); }, 180);
   engine.setDriving(true);
   setTimeout(() => { try { engine.resize(); } catch (_) {} }, 80);
   setTimeout(() => { try { engine.resize(); } catch (_) {} }, 300);
-  if (!document.fullscreenElement) requestFSAndRotate();
 }
 
 function setupDriveControls() {
@@ -568,8 +591,7 @@ function setupDriveControls() {
     return Math.atan2(y - (r.top + r.height / 2), x - (r.left + r.width / 2)) * 180 / Math.PI;
   };
   wheelEl.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    dragging = true;
+    e.preventDefault(); dragging = true;
     wheelEl.setPointerCapture(e.pointerId);
     lastPointerAngle = getAng(wheelEl, e.clientX, e.clientY);
   });
@@ -691,20 +713,10 @@ if (__mq) {
   __applyTheme(false);
 }
 
-window.addEventListener("load", () => {
-  try { if (!document.querySelector(".screen.active")) show("menu"); } catch (err) { recordError("init: " + err.message); }
-});
-loadMeta().then(() => show("menu")).catch(err => {
-  recordError("loadMeta: " + err.message);
-  show("menu");
-});
-
-// ============================================================
-// BOOT SEQUENCE — Splash 1s → 3D car boot loader → menu
-// ============================================================
+// ===== BOOT SEQUENCE =====
 let _bootCanvasRenderer = null, _bootRaf = null, _bootScene = null, _bootCamera = null, _bootCar = null;
 
-async function _startBootCarScene(){
+async function _startBootCarScene() {
   try {
     const THREE = await import("three");
     const { buildCarModel } = await import("./car3d.js");
@@ -729,8 +741,7 @@ async function _startBootCarScene(){
     envC.width = 256; envC.height = 256;
     const ec = envC.getContext("2d");
     const g = ec.createRadialGradient(128, 100, 10, 128, 128, 160);
-    g.addColorStop(0, "#2a313a");
-    g.addColorStop(1, "#0c0e11");
+    g.addColorStop(0, "#2a313a"); g.addColorStop(1, "#0c0e11");
     ec.fillStyle = g; ec.fillRect(0, 0, 256, 256);
     const envTex = new THREE.CanvasTexture(envC);
     envTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -738,37 +749,26 @@ async function _startBootCarScene(){
 
     scene.add(new THREE.HemisphereLight(0xc7d6ea, 0x111418, 0.8));
     const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
-    key.position.set(5, 8, 6);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.position.set(5, 8, 6); key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
     scene.add(key);
     const rim = new THREE.DirectionalLight(0x4a7c82, 1.4);
-    rim.position.set(-5, 4, -4);
-    scene.add(rim);
+    rim.position.set(-5, 4, -4); scene.add(rim);
 
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(9, 48),
       new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.35, metalness: 0.55 })
     );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
     let def = CAR_CATALOG.default;
     try {
       const savedId = await getMeta("currentCar", "default");
       if (CAR_CATALOG[savedId]) def = CAR_CATALOG[savedId];
-    } catch(_){}
+    } catch (_) {}
     const car = buildCarModel(def, {});
-    car.scale.setScalar(0.9);
-    car.position.y = 0.06;
-    scene.add(car);
+    car.scale.setScalar(0.9); car.position.y = 0.06; scene.add(car);
 
-    _bootCanvasRenderer = renderer;
-    _bootScene = scene;
-    _bootCamera = camera;
-    _bootCar = car;
-
+    _bootCanvasRenderer = renderer; _bootScene = scene; _bootCamera = camera; _bootCar = car;
     let last = performance.now();
     const loop = (now) => {
       _bootRaf = requestAnimationFrame(loop);
@@ -778,79 +778,60 @@ async function _startBootCarScene(){
       renderer.render(scene, camera);
     };
     _bootRaf = requestAnimationFrame(loop);
-  } catch (err) {
-    console.warn("boot car scene failed", err);
-  }
+  } catch (err) { console.warn("boot car scene failed", err); }
 }
-
-function _stopBootCarScene(){
+function _stopBootCarScene() {
   if (_bootRaf) { cancelAnimationFrame(_bootRaf); _bootRaf = null; }
   try {
-    if (_bootCanvasRenderer) {
-      _bootCanvasRenderer.dispose();
-      _bootCanvasRenderer = null;
-    }
+    if (_bootCanvasRenderer) { _bootCanvasRenderer.dispose(); _bootCanvasRenderer = null; }
     if (_bootScene) {
       _bootScene.traverse(o => {
         if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
-          else o.material.dispose();
-        }
+        if (o.material) { if (Array.isArray(o.material)) o.material.forEach(m => m.dispose()); else o.material.dispose(); }
       });
       _bootScene = null;
     }
-    _bootCamera = null;
-    _bootCar = null;
-  } catch(_){}
+    _bootCamera = null; _bootCar = null;
+  } catch (_) {}
 }
-
-function _setBootStep(key, state){
+function _setBootStep(key, state) {
   const li = document.querySelector('#boot-checks li[data-key="' + key + '"]');
   if (!li) return;
   li.classList.remove("active", "done");
   if (state === "active") li.classList.add("active");
   else if (state === "done") li.classList.add("done");
 }
-function _setBootProgress(pct, msg){
+function _setBootProgress(pct, msg) {
   const fill = document.getElementById("boot-fill");
   const status = document.getElementById("boot-status");
   if (fill) fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
   if (msg && status) status.textContent = msg;
 }
 
-async function runBootSequence(){
-  // 1) Splash for 1 second
+async function runBootSequence() {
   await new Promise(r => setTimeout(r, 1000));
   const splash = document.getElementById("boot-splash");
   if (splash) splash.classList.add("fade-out");
   const loader = document.getElementById("boot-loader");
   if (loader) loader.classList.remove("hidden");
 
-  // 2) Kick off 3D spinning car immediately
   _startBootCarScene();
   _setBootProgress(4, "Booting engine…");
 
-  // 3) Check every boot step one by one
   const steps = [
-    { key: "html",        label: "HTML / CSS / JS modules",   pct: 8,  fn: async () => { if (!document.getElementById("menu-screen")) throw new Error("DOM"); } },
-    { key: "three",       label: "Three.js WebGL engine",     pct: 30, fn: async () => { const T = await import("three"); if (!T.WebGLRenderer) throw new Error("no WebGL"); } },
-    { key: "leaflet",     label: "Leaflet map & Overpass API", pct: 44, fn: async () => { if (typeof window.L === "undefined") { await new Promise(res => { const s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = res; s.onerror = res; document.head.appendChild(s); }); } } },
-    { key: "fontawesome", label: "Font Awesome icons",        pct: 54, fn: async () => { try { await document.fonts.ready; } catch(_){} } },
-    { key: "catalog",     label: "Car catalog & upgrades",    pct: 64, fn: async () => { await loadMeta(); } },
-    { key: "car3d",       label: "3D car models",             pct: 78, fn: async () => { const m = await import("./car3d.js"); if (!m.buildCarModel) throw new Error("car3d"); } },
-    { key: "traffic",     label: "Traffic & environment",     pct: 92, fn: async () => { await import("./traffic.js"); } },
+    { key: "html", label: "HTML / CSS / JS modules", pct: 8, fn: async () => { if (!document.getElementById("menu-screen")) throw new Error("DOM"); } },
+    { key: "three", label: "Three.js WebGL engine", pct: 30, fn: async () => { const T = await import("three"); if (!T.WebGLRenderer) throw new Error("no WebGL"); } },
+    { key: "leaflet", label: "Leaflet map & Overpass API", pct: 44, fn: async () => { if (typeof window.L === "undefined") { await new Promise(res => { const s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = res; s.onerror = res; document.head.appendChild(s); }); } } },
+    { key: "fontawesome", label: "Font Awesome icons", pct: 54, fn: async () => { try { await document.fonts.ready; } catch (_) {} } },
+    { key: "catalog", label: "Car catalog & upgrades", pct: 64, fn: async () => { await loadMeta(); } },
+    { key: "car3d", label: "3D car models", pct: 78, fn: async () => { const m = await import("./car3d.js"); if (!m.buildCarModel) throw new Error("car3d"); } },
+    { key: "traffic", label: "Traffic & environment", pct: 92, fn: async () => { await import("./traffic.js"); } },
   ];
-  for (const st of steps){
+  for (const st of steps) {
     _setBootStep(st.key, "active");
     _setBootProgress(st.pct, st.label + "…");
-    try {
-      await st.fn();
-      _setBootStep(st.key, "done");
-    } catch (err){
-      console.warn("Boot step failed:", st.key, err);
-      _setBootStep(st.key, "done");
-    }
+    try { await st.fn(); _setBootStep(st.key, "done"); }
+    catch (err) { console.warn("Boot step failed:", st.key, err); _setBootStep(st.key, "done"); }
     await new Promise(r => setTimeout(r, 90));
   }
   _setBootProgress(100, "Ready!");
@@ -860,13 +841,7 @@ async function runBootSequence(){
   show("menu");
 }
 
-// Orientation change: once user rotates to landscape, remember to never force FS
-let __screenIsLandscape = window.innerWidth > window.innerHeight;
-window.addEventListener("orientationchange", () => {
-  setTimeout(() => { __screenIsLandscape = window.innerWidth > window.innerHeight; }, 150);
-});
 window.addEventListener("resize", () => {
-  __screenIsLandscape = window.innerWidth > window.innerHeight;
   if (_bootCanvasRenderer && _bootCamera) {
     _bootCamera.aspect = window.innerWidth / window.innerHeight;
     _bootCamera.updateProjectionMatrix();
@@ -874,15 +849,7 @@ window.addEventListener("resize", () => {
   }
 });
 
-// Replace old auto-init with boot sequence
-window.addEventListener("load", () => {
-  try {
-    if (!document.querySelector(".screen.active")) {
-      // will show menu after boot
-    }
-  } catch (err) { recordError("init: " + err.message); }
+runBootSequence().catch(err => {
+  console.warn("boot failed", err);
+  loadMeta().then(() => show("menu")).catch(() => show("menu"));
 });
-
-// Kick off the boot sequence (the old loadMeta().then(show("menu")) at the bottom is replaced)
-
-runBootSequence().catch(err => { console.warn("boot failed", err); loadMeta().then(() => show("menu")).catch(() => show("menu")); });
