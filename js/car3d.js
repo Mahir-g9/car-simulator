@@ -103,9 +103,9 @@ export function buildCarModel(carDef, upgrades = {}) {
 
   for (const sx of [-1.0, 1.0]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 0.06), darkMat);
-    arm.position.set(sx, 1.28, -0.55); chassis.add(arm);
+    arm.position.set(sx, 1.28, -0.55); addUpper(arm);
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.22), bodyMat);
-    mirror.position.set(sx + Math.sign(sx) * 0.1, 1.3, -0.55); mirror.castShadow = true; chassis.add(mirror);
+    mirror.position.set(sx + Math.sign(sx) * 0.1, 1.3, -0.55); mirror.castShadow = true; addUpper(mirror);
   }
 
   if (hasSpoiler) {

@@ -3,6 +3,23 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+let lookYaw = 0, lookPitch = 0, lookId = null, lookX = 0, lookY = 0, lastTap = 0;
+addEventListener("pointerdown", (e) => {
+  if (e.target.id !== "game-canvas" || lookId !== null) return;
+  lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
+  const now = Date.now();
+  if (now - lastTap < 300) { lookYaw = 0; lookPitch = 0; }
+  lastTap = now;
+});
+addEventListener("pointermove", (e) => {
+  if (e.pointerId !== lookId) return;
+  lookYaw -= (e.clientX - lookX) * 0.005;
+  lookPitch = Math.max(-0.5, Math.min(0.3, lookPitch - (e.clientY - lookY) * 0.003));
+  lookX = e.clientX; lookY = e.clientY;
+});
+const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
+addEventListener("pointerup", endLook);
+addEventListener("pointercancel", endLook);
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { createTerrain } from "./terrain.js";
@@ -309,7 +326,7 @@ export function setGas(v) { gasHeld = v; }
 export function setBrake(v) { brakeHeld = v; }
 export function setSteer(v) { steer = v; }
 export function setNitro(v) { nitroOn = !!v; }
-export function toggleView() { viewMode = (viewMode + 1) % 3; updateCameraForView(); return viewMode; }
+export function toggleView() { lookYaw = 0; lookPitch = 0; viewMode = (viewMode + 1) % 3; updateCameraForView(); return viewMode; }
 export function setTimeOfDay(t) { timeOfDay = t; updateTimeOfDay(t); }
 export function setBrightness(v) {
   brightness = v;
@@ -406,10 +423,11 @@ function loop(now) {
 
     if (viewMode === 0) {
       camera.position.set(0.56, 1.24, -0.02);
-      camera.rotation.set(-0.03, 0, -lateralSpeed * 0.01);
+      camera.rotation.set(-0.03 + lookPitch, lookYaw, -lateralSpeed * 0.01, "YXZ");
     } else if (viewMode === 1) {
       camera.position.set(0, 2.75, 7.2);
-      camera.rotation.set(-0.2, 0, -lateralSpeed * 0.01);
+      camera.position.set(Math.sin(lookYaw) * 7.2, 2.75 - lookPitch * 6, Math.cos(lookYaw) * 7.2);
+      camera.rotation.set(-0.2 + lookPitch * 0.7, lookYaw, -lateralSpeed * 0.01, "YXZ");
     } else {
       camera.position.set(0, 17, 0.01);
       camera.rotation.set(-Math.PI / 2, 0, 0);
