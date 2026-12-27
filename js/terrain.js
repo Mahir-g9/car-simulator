@@ -253,6 +253,14 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
   grit(mats.grassDark, 0.8, 0.5, 0.0);
   grit(mats.rock, 0.5, 0.6, 0.0);
   const sharedMats = new Set();
+  const lampMats = {
+    pole: new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.8, roughness: 0.45 }),
+    bulb: new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc774, emissiveIntensity: 2.4 }),
+    beam: new THREE.MeshBasicMaterial({ color: 0xffc774, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  };
+  Object.values(lampMats).forEach(m => sharedMats.add(m));
+  grit(mats.bldg[1], 0.7, 0.35, 0.0);
+  grit(mats.bldg[2], 0.7, 0.35, 0.0);
   Object.values(mats).forEach(v => Array.isArray(v) ? v.forEach(m => sharedMats.add(m)) : sharedMats.add(v));
 
   // ===== Giant minimap canvas (1024x1024 covering 1600m) =====
@@ -498,6 +506,7 @@ out geom;`;
     const centerX = cx * CHUNK, centerZ = cz * CHUNK;
     const g = new THREE.Group();
 
+    const lamps = [];
     const roadWideGeos = [], roadMedGeos = [];
     const sidewalkGeos = [], bridgeGeos = [];
     const waterGeos = [], forestPatchGeos = [];
@@ -547,6 +556,10 @@ out geom;`;
             const ang = -Math.atan2(dx, dz);
             const y = isBridge ? 5.5 : 0.04;
             pushTransformedPlane(wide ? roadWideGeos : roadMedGeos, w, len, mx, y, mz, ang);
+            if (!isBridge && len > 0) for (let s = 12; s < len && lamps.length < 60; s += 30) {
+              const t = s / len, off = w / 2 + 1;
+              lamps.push([a.x + dx * t + dz / len * off, a.z + dz * t - dx / len * off]);
+            }
             roadCount++;
             if ((gfx === "veryhigh" || gfx === "high") && w >= 8 && !isBridge) {
               const nx = -dz / len, nz = dx / len;
@@ -751,6 +764,17 @@ out geom;`;
       radius: CHUNK * 0.72
     };
 
+    if (lamps.length && gfx !== "low") {
+      const m4 = new THREE.Matrix4();
+      const add = (geo, mat, h) => {
+        const mesh = new THREE.InstancedMesh(geo, mat, lamps.length);
+        lamps.forEach(([lx, lz], i) => mesh.setMatrixAt(i, m4.makeTranslation(lx, h, lz)));
+        g.add(mesh);
+      };
+      add(new THREE.CylinderGeometry(0.08, 0.12, 6, 6), lampMats.pole, 3);
+      add(new THREE.SphereGeometry(0.22, 8, 6), lampMats.bulb, 6.1);
+      add(new THREE.ConeGeometry(2.2, 6, 12, 1, true), lampMats.beam, 3);
+    }
     scene.add(g);
     groups.set(key, g);
     loaded.add(key);

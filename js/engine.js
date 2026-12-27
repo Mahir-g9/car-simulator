@@ -250,7 +250,7 @@ function updateCameraForView() {
   if (ud.shadowBlob) ud.shadowBlob.visible = (viewMode !== 0 && gfx !== "veryhigh");
 
   if (viewMode === 0) {
-    camera.position.set(0.42, 1.24, 0.15);
+    camera.position.set(0.56, 1.24, -0.02);
     camera.rotation.set(-0.03, 0, 0);
   } else if (viewMode === 1) {
     camera.position.set(0, 2.75, 7.2);
@@ -405,7 +405,7 @@ function loop(now) {
     }
 
     if (viewMode === 0) {
-      camera.position.set(0.42, 1.24, 0.15);
+      camera.position.set(0.56, 1.24, -0.02);
       camera.rotation.set(-0.03, 0, -lateralSpeed * 0.01);
     } else if (viewMode === 1) {
       camera.position.set(0, 2.75, 7.2);

@@ -14,6 +14,17 @@ export function buildCarModel(carDef, upgrades = {}) {
     color: bodyColor, metalness: 0.82, roughness: 0.22,
     clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 1.5
   });
+  const sc = document.createElement("canvas");
+  sc.width = sc.height = 256;
+  const sx = sc.getContext("2d");
+  sx.fillStyle = "#737373"; sx.fillRect(0, 0, 256, 256);
+  sx.strokeStyle = "rgba(255,255,255,0.7)"; sx.lineWidth = 0.6;
+  for (let i = 0; i < 90; i++) {
+    const px = Math.random() * 256, py = Math.random() * 256;
+    sx.beginPath(); sx.moveTo(px, py); sx.lineTo(px + 6 + Math.random() * 22, py + Math.random() * 4 - 2); sx.stroke();
+  }
+  bodyMat.roughnessMap = new THREE.CanvasTexture(sc);
+  bodyMat.roughness = 0.5;
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c0e12, roughness: 0.5, metalness: 0.7 });
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x8ecae6, metalness: 0.2, roughness: 0.06,
@@ -167,7 +178,7 @@ export function buildCarModel(carDef, upgrades = {}) {
     sp.position.y = -0.08;
     const pivot = new THREE.Group(); pivot.rotation.z = (i / 3) * Math.PI * 2; pivot.add(sp); swGroup.add(pivot);
   }
-  interior.add(swGroup);
+  swGroup.visible = false; interior.add(swGroup);
   for (const sx of [-0.42, 0.42]) {
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.55, 0.55), new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.85 }));
     seat.position.set(sx, 0.85, 0.05); interior.add(seat);
