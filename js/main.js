@@ -341,6 +341,24 @@ function setupNewMap() {
   };
 }
 
+async function getJson(url) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 8000);
+  try {
+    const r = await fetch(url, { signal: c.signal });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function geoSearch(query) {
+  const q = encodeURIComponent(query);
+  try {
+    const a = await getJson("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + q);
+    if (a.length) return a;
+  } catch (e) { console.warn("nominatim failed", e); }
+  const b = await getJson("https://photon.komoot.io/api/?limit=1&q=" + q);
+  return (b.features || []).map(f => ({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], display_name: f.properties.name }));
+}
 let __lastSearchTime = 0;
 async function doMapSearch(query) {
   query = (query || "").trim();
@@ -350,10 +368,7 @@ async function doMapSearch(query) {
   __lastSearchTime = now;
   __toast('Searching for "' + query + '"...');
   try {
-    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(query);
-    const r = await fetch(url, { headers: { "Accept-Language": navigator.language || "en" } });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const results = await r.json();
+    const results = await geoSearch(query);
     if (!results || results.length === 0) { __toast("Not found: " + query); return; }
     const hit = results[0];
     setViewTo(parseFloat(hit.lat), parseFloat(hit.lon), 14);

@@ -7,10 +7,23 @@ export function initMap(container, mode, pickCallback){
   el.style.width=el.style.width||"100%";
   if(el.clientHeight<50) el.style.height="34vh";
   map=L.map(el,{preferCanvas:true,zoomControl:true,attributionControl:true}).setView([24.7471,90.4203],14);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
-    maxZoom:19, tileSize:256, updateWhenIdle:true, updateWhenZooming:false, keepBuffer:2,
-    attribution:"&copy; OpenStreetMap"
-  }).addTo(map);
+  const sources=[
+    ["https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png","&copy; OpenStreetMap"],
+    ["https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png","&copy; OpenStreetMap &copy; CARTO"],
+    ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}","Tiles &copy; Esri"]
+  ];
+  const thisMap=map;
+  const useTiles=(i)=>{
+    if(map!==thisMap) return;
+    const layer=L.tileLayer(sources[i][0],{maxZoom:19,updateWhenIdle:true,keepBuffer:2,attribution:sources[i][1]});
+    let ok=false, errors=0, done=false;
+    const next=()=>{ if(done||ok||map!==thisMap||i+1>=sources.length) return; done=true; map.removeLayer(layer); useTiles(i+1); };
+    layer.on("tileload",()=>{ok=true;});
+    layer.on("tileerror",()=>{ if(++errors>=4) next(); });
+    layer.addTo(map);
+    setTimeout(next,9000);
+  };
+  useTiles(0);
   onPick=pickCallback;
   map.on("click",(e)=>{
     if(mode==="manual"){

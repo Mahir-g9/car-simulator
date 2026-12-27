@@ -37,6 +37,18 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
   let areaCenterX = 0;
   let areaCenterZ = 0;
   let areaFetchPromise = null;
+  let lastFail = 0;
+  const netMsg = (text) => {
+    let el = document.getElementById("road-msg");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "road-msg";
+      el.style.cssText = "position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:9999;background:rgba(0,0,0,.75);color:#fff;padding:8px 14px;border-radius:6px;font-size:13px;pointer-events:none";
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.display = text ? "block" : "none";
+  };
   let allRoadSegments = []; // {ax,az,bx,bz,w} for snapping & minimap
 
   // ===== Procedural textures (Stage 3 & 4) =====
@@ -401,7 +413,7 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
       }
     } catch (_) {}
 
-    const d = 0.012;
+    const d = 0.008;
     const q = `[out:json][timeout:18];
 (
   way["highway"](${lat - d},${lng - d},${lat + d},${lng + d});
@@ -414,15 +426,17 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
 );
 out geom;`;
 
-    for (const mirror of OVERPASS_MIRRORS) {
+    const roadsOnly = `[out:json][timeout:18];way["highway"](${lat - d},${lng - d},${lat + d},${lng + d});out geom;`;
+    const tries = [q, roadsOnly].flatMap(body => OVERPASS_MIRRORS.map(url => [url, body]));
+    for (const [mirror, body] of tries) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 8500);
+      const timer = setTimeout(() => ctrl.abort(), 20000);
       try {
-        const r = await fetch(mirror, { method: "POST", body: q, signal: ctrl.signal });
+        const r = await fetch(mirror, { method: "POST", body, signal: ctrl.signal });
         clearTimeout(timer);
         if (!r.ok) continue;
         const data = await r.json();
-        if (data && data.elements) {
+        if (data && data.elements && !(data.remark && !data.elements.length)) {
           areaCache.set(key, { data, ts: Date.now() });
           try { localStorage.setItem(lsKey, JSON.stringify({ data, ts: Date.now() })); } catch (_) {}
           return data;
@@ -818,10 +832,13 @@ out geom;`;
     pending.set(key, true);
     const chunkX = cx * CHUNK, chunkZ = cz * CHUNK;
     let data = areaData;
-    if (!data || Math.hypot(chunkX - areaCenterX, chunkZ - areaCenterZ) > 1000) {
-      if (!areaFetchPromise) {
+    if (!data || Math.hypot(chunkX - areaCenterX, chunkZ - areaCenterZ) > 600) {
+      if (!areaFetchPromise && Date.now() - lastFail > 10000) {
+        netMsg("Loading real roads...");
         const [lat, lng] = toLatLng(chunkX, chunkZ);
         areaFetchPromise = fetchArea(lat, lng).then(d => {
+          if (!d) { lastFail = Date.now(); areaFetchPromise = null; netMsg("Road servers not responding, retrying..."); return null; }
+          netMsg("");
           areaData = d;
           areaCenterX = chunkX;
           areaCenterZ = chunkZ;
@@ -834,7 +851,7 @@ out geom;`;
       data = await areaFetchPromise;
     }
     pending.delete(key);
-    if (!groups.has(key)) buildChunk(cx, cz, data);
+    if (data && !groups.has(key)) buildChunk(cx, cz, data);
   }
 
   function evict(px, pz) {
