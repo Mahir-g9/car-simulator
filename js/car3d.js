@@ -14,16 +14,16 @@ export function buildCarModel(carDef, upgrades = {}) {
     color: bodyColor, metalness: 0.82, roughness: 0.22,
     clearcoat: 1.0, clearcoatRoughness: 0.08, envMapIntensity: 1.5
   });
-  const sc = document.createElement("canvas");
-  sc.width = sc.height = 256;
-  const sx = sc.getContext("2d");
-  sx.fillStyle = "#737373"; sx.fillRect(0, 0, 256, 256);
-  sx.strokeStyle = "rgba(255,255,255,0.7)"; sx.lineWidth = 0.6;
+  const scratchCv = document.createElement("canvas");
+  scratchCv.width = scratchCv.height = 256;
+  const scratchCtx = scratchCv.getContext("2d");
+  scratchCtx.fillStyle = "#737373"; scratchCtx.fillRect(0, 0, 256, 256);
+  scratchCtx.strokeStyle = "rgba(255,255,255,0.7)"; scratchCtx.lineWidth = 0.6;
   for (let i = 0; i < 90; i++) {
     const px = Math.random() * 256, py = Math.random() * 256;
-    sx.beginPath(); sx.moveTo(px, py); sx.lineTo(px + 6 + Math.random() * 22, py + Math.random() * 4 - 2); sx.stroke();
+    scratchCtx.beginPath(); scratchCtx.moveTo(px, py); scratchCtx.lineTo(px + 6 + Math.random() * 22, py + Math.random() * 4 - 2); scratchCtx.stroke();
   }
-  bodyMat.roughnessMap = new THREE.CanvasTexture(sc);
+  bodyMat.roughnessMap = new THREE.CanvasTexture(scratchCv);
   bodyMat.roughness = 0.5;
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c0e12, roughness: 0.5, metalness: 0.7 });
   const glassMat = new THREE.MeshPhysicalMaterial({
