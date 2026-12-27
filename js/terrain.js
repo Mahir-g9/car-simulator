@@ -207,6 +207,39 @@ export function createTerrain(scene, originLat, originLng, envMode, gfx) {
     ],
     glass: new THREE.MeshStandardMaterial({ color: 0x9bb8c9, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.4 })
   };
+  // world-space grain, stains and wet patches (no image downloads)
+  const grit = (m, s, a, wet) => {
+    m.customProgramCacheKey = () => "grit" + s + "_" + a + "_" + wet;
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGw;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          vec4 gw = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+          gw = instanceMatrix * gw;
+          #endif
+          vGw = (modelMatrix * gw).xyz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+          varying vec3 vGw;
+          float gh(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+          float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+            return mix(mix(gh(i),gh(i+vec2(1,0)),f.x), mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x), f.y); }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+          vec2 gp = vGw.xz + vec2(vGw.y * .7);
+          float near = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));
+          diffuseColor.rgb *= 1.0 + float(${a}) * ((gn(gp*float(${s}))-.5) + (gn(gp*float(${s})*9.0)-.5)*near + (gn(gp*.07)-.5));`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.08, float(${wet}) * smoothstep(.55, .72, gn(vGw.xz*.11)));`);
+    };
+  };
+  grit(mats.asphaltWide, 1.6, 0.45, 0.85);
+  grit(mats.asphaltMed, 1.6, 0.45, 0.7);
+  grit(mats.sidewalk, 1.1, 0.35, 0.3);
+  grit(mats.bridgeDeck, 1.4, 0.3, 0.4);
+  grit(mats.grass, 0.8, 0.5, 0.0);
+  grit(mats.grassDark, 0.8, 0.5, 0.0);
+  grit(mats.rock, 0.5, 0.6, 0.0);
   const sharedMats = new Set();
   Object.values(mats).forEach(v => Array.isArray(v) ? v.forEach(m => sharedMats.add(m)) : sharedMats.add(v));
 

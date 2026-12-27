@@ -3,6 +3,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { createTerrain } from "./terrain.js";
 import { createTraffic } from "./traffic.js";
 import { CAR_CATALOG } from "./cars.js";
@@ -45,7 +47,7 @@ export function initEngine(canvas, opts) {
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio, gfx === "low" ? 0.75 : gfx === "medium" ? 1.0 : gfx === "high" ? 1.25 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = gfx === "veryhigh" ? THREE.ACESFilmicToneMapping : THREE.ReinhardToneMapping;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05 * brightness;
   renderer.shadowMap.enabled = (gfx === "veryhigh");
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -160,6 +162,22 @@ export function initEngine(canvas, opts) {
     composer.addPass(new RenderPass(scene, camera));
     bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.4, 0.85);
     composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+    composer.addPass(new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: `varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 v;
+        void main(){
+          vec3 c=texture2D(tDiffuse,v).rgb;
+          float l=dot(c,vec3(.299,.587,.114));
+          c=mix(vec3(l),c,.92);
+          c+=vec3(-.012,.008,.022)*(1.0-smoothstep(0.0,.5,l));
+          c+=vec3(.025,.010,-.018)*smoothstep(.5,1.0,l);
+          c=mix(c,c*c*(3.0-2.0*c),.18);
+          c*=1.0-.35*smoothstep(.35,.85,distance(v,vec2(.5)));
+          gl_FragColor=vec4(c,1.0);
+        }`
+    }));
     document.body.classList.add("gfx-veryhigh");
   } else {
     document.body.classList.remove("gfx-veryhigh");
@@ -322,16 +340,18 @@ function loop(now) {
     let forwardSpeed = carState.vx * fwdX + carState.vz * fwdZ;
     let lateralSpeed = carState.vx * rightX + carState.vz * rightZ;
 
-    if (throttle > 0) forwardSpeed += carSpecs.accel * (nitroOn ? 1.8 * carSpecs.nitro : 1) * dt;
+    if (throttle > 0) forwardSpeed += carSpecs.accel * (nitroOn ? 1.8 * carSpecs.nitro : 1) * Math.max(0.3, 1 - Math.pow(Math.max(0, forwardSpeed) / (carSpecs.topSpeed * 1.35), 2)) * dt;
     if (braking > 0) forwardSpeed -= (forwardSpeed > 0.5 ? 44 : 16) * dt;
-    if (!throttle && !braking) forwardSpeed *= Math.pow(0.52, dt);
+    if (!throttle && !braking) forwardSpeed -= Math.sign(forwardSpeed) * Math.min(Math.abs(forwardSpeed), (2 + 0.0035 * forwardSpeed * forwardSpeed) * dt);
     forwardSpeed = Math.max(-12, Math.min(carSpecs.topSpeed * (nitroOn ? 1.35 : 1), forwardSpeed));
 
     const sf = Math.min(1, Math.abs(forwardSpeed) / 4.5);
     const highSpeedDamp = 1 / (1 + Math.abs(forwardSpeed) * 0.025);
     const drift = Math.abs(lateralSpeed) > 2.4 || (braking > 0 && Math.abs(forwardSpeed) > 8 && Math.abs(steerNorm) > 0.3);
     const turnRate = -(drift ? carSpecs.driftTurn : carSpecs.turnRate) * steerNorm * sf * highSpeedDamp * (forwardSpeed >= -0.2 ? 1 : -1);
-    carState.heading += turnRate * dt;
+    const gripLimit = (drift ? 45 : 28) / Math.max(1, Math.abs(forwardSpeed));
+    const yaw = Math.max(-gripLimit, Math.min(gripLimit, turnRate));
+    carState.heading += yaw * dt;
     lateralSpeed *= Math.exp(-(drift ? carSpecs.driftGrip : carSpecs.grip * 1.25) * dt);
 
     const nfx = -Math.sin(carState.heading), nfz = -Math.cos(carState.heading);
@@ -351,7 +371,15 @@ function loop(now) {
 
     carRig.position.set(carState.x, 0.05 + carState.springY, carState.z);
     carRig.rotation.y = carState.heading;
-    carRig.rotation.z = carState.springY * 0.4;
+    const gForce = (forwardSpeed - (carState.prevSpeed || 0)) / Math.max(dt, 0.001);
+    carState.prevSpeed = forwardSpeed;
+    const pitchT = Math.max(-0.04, Math.min(0.03, gForce * 0.0016));
+    const rollT = Math.max(-0.06, Math.min(0.06, -yaw * forwardSpeed * 0.0028));
+    carState.pitchV = (carState.pitchV || 0) + ((pitchT - (carState.pitch || 0)) * 60 - (carState.pitchV || 0) * 9) * dt;
+    carState.pitch = (carState.pitch || 0) + carState.pitchV * dt;
+    carState.rollV = (carState.rollV || 0) + ((rollT - (carState.roll || 0)) * 55 - (carState.rollV || 0) * 8) * dt;
+    carState.roll = (carState.roll || 0) + carState.rollV * dt;
+    if (carModel) { carModel.rotation.x = carState.pitch; carModel.rotation.z = carState.roll; }
 
     if (carModel && carModel.userData) {
       const ud = carModel.userData;

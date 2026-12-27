@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap");
 :root{
   --ease-out:cubic-bezier(0.16,1,0.3,1);
   --ease-in-out:cubic-bezier(0.65,0,0.35,1);
@@ -754,3 +755,12 @@ body.gfx-veryhigh::before {
   .boot-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; font-size: 11px; }
   #boot-canvas { opacity: .85; }
 }
+
+/* v1.8.0 hand-finished controls */
+button,.coin-pill,.preset-chip{font-family:"Barlow Condensed",system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+button{border-radius:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 0 rgba(0,0,0,.45),0 6px 14px rgba(0,0,0,.25);transition:transform .08s,box-shadow .08s}
+button:active{transform:translateY(3px);box-shadow:inset 0 2px 5px rgba(0,0,0,.4)}
+button.primary{background:linear-gradient(180deg,#dba055,#b7772f)}
+.hud-card{border-radius:6px;border:1px solid rgba(255,255,255,.14);border-bottom:2px solid var(--accent);font-variant-numeric:tabular-nums}
+.pedal-btn{border:2px solid rgba(255,255,255,.22);box-shadow:inset 0 0 0 4px rgba(0,0,0,.35),0 5px 0 rgba(0,0,0,.45)}
+.preset-chip{border-radius:4px}
